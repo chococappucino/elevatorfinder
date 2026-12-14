@@ -54,10 +54,11 @@ export function facilityPosition(facility, t) {
   const name =
     item.unnamed || !normalizeWhitespace(item.name) ? fallbackName : item.name;
   const { label, door } = elevatorLocationParts(item.location, name);
+  const namedDoor = name.match(/(?:^|[^\d])(\d+-\d+)(?=\s|내부|$)/u)?.[1] || "";
 
   return {
     label: item.locationKey ? translate(item.locationKey) : label,
-    door,
+    door: namedDoor || door,
   };
 }
 
@@ -68,14 +69,21 @@ export function isTransferFacility(facility) {
   return /환승|연결\s*통로/u.test(text);
 }
 
-export function isGroundExitFacility(facility) {
+export function facilityRole(facility) {
   const item = facility ?? {};
-  const exitText = normalizeWhitespace(
-    `${item.location ?? ""} ${item.name ?? ""}`
-  );
-  const levelText = normalizeWhitespace(`${item.section ?? ""} ${exitText}`);
-  const hasExit = /출입구|출구/u.test(exitText);
-  const hasGround = /(?:^|[^A-Z])(?:1F|지상|1층)/iu.test(levelText);
+  const text = normalizeWhitespace(`${item.location ?? ""} ${item.name ?? ""}`);
+  const section = normalizeWhitespace(item.section);
+  if (/환승\s*통로|연결\s*통로/u.test(text)) return "transfer";
+  // A lift between exits, or one explicitly in the concourse, is not a street entrance.
+  if (/대합실/u.test(text)) return "concourse";
+  if (/출입구\s*사이|출구\s*사이/u.test(text) &&
+      !/(?:^|[^A-Z])(?:1F|F1|지상|1층)/iu.test(section)) return "concourse";
+  if (/출입구|출구/u.test(text)) return "street";
+  if (/방면/u.test(text)) return "platform";
+  if (/^B1\s*[-–]/iu.test(section)) return "concourse";
+  return "platform";
+}
 
-  return hasExit && hasGround;
+export function isGroundExitFacility(facility) {
+  return facilityRole(facility) === "street";
 }

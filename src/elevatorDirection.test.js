@@ -30,8 +30,23 @@ test("alighting uses the opposite platform direction from the incoming station",
 
 test("does not guess when the platform direction cannot be verified", () => {
   assert.deepEqual(selectDirectionalElevators(jamsil, { previousStation: "모르는역" }), {
-    status: "unverified", facilities: [], direction: "",
+    status: "unverified", facilities: jamsil, direction: "",
   });
+});
+
+test("resolves known source labels that differ from adjacent station names", () => {
+  const facilities = [{ location: "동대문 방면4-4,혜화 방면6-1" }];
+  assert.deepEqual(selectDirectionalElevators(facilities, {
+    station: "동대문역사문화공원", line: "4", nextStation: "충무로",
+  }).facilities, [{ location: "혜화 방면6-1" }]);
+});
+
+test("parses each direction inside a transfer corridor label", () => {
+  const facilities = [{ location: "환승통로(광화문 방면8-4 을지로4가 방면1-1)" }];
+  assert.deepEqual(selectDirectionalElevators(facilities, { nextStation: "을지로4가" }).facilities,
+    [{ location: "을지로4가 방면1-1" }]);
+  assert.deepEqual(selectDirectionalElevators(facilities, { nextStation: "광화문" }).facilities,
+    [{ location: "광화문 방면8-4" }]);
 });
 
 test("keeps nondirectional data but labels it as such", () => {

@@ -5,13 +5,19 @@ const SEOUL_API_BASE = "http://openapi.seoul.go.kr:8088";
 const SERVICE = "SeoulMetroFaciInfo";
 const PAGE_SIZE = 1000;
 const CACHE_MS = 5 * 60 * 1000;
+const EXTRA_STATIONS = [
+  "암사역사공원", "장자호수공원", "구리", "동구릉", "다산", "별내",
+  "언주", "선정릉", "삼성중앙", "봉은사", "삼전", "석촌고분", "송파나루", "한성백제",
+  "둔촌오륜", "중앙보훈병원", "신답", "용답", "도림천", "양천구청", "신정네거리",
+];
 
 export function normalizeSeoulStation(value) {
-  return String(value || "")
+  const station = String(value || "")
     .replace(/\(\d+\)\s*$/, "")
     .replace(/^지하철\s*\d+호선/, "")
     .trim()
     .replace(/역$/, "");
+  return station === "당고개" ? "불암산" : station;
 }
 
 function stationLine(row) {
@@ -35,6 +41,11 @@ export function selectSeoulElevators(rows, name, line) {
   return [...new Map(selected.map((row) => {
     const nameText = String(row.ELVTR_NM || "").trim().slice(0, 120);
     const location = String(row.INSTL_PSTN || "").trim().slice(0, 160);
+    const namedDoor = nameText.match(/(?:^|[^\d])(\d+-\d+)(?=\s|내부|$)/u)?.[1];
+    const locationDoors = [...location.matchAll(/방면\s*(\d+-\d+)/gu)].map((match) => match[1]);
+    if (namedDoor && locationDoors.length && !locationDoors.includes(namedDoor)) {
+      console.warn(`Seoul Metro elevator door mismatch at ${station}: name ${namedDoor}, location ${locationDoors.join(", ")}`);
+    }
     const section = String(row.OPR_SEC || "").trim().slice(0, 60);
     const statusText = String(row.USE_YN || "").trim().slice(0, 50);
     const operating = statusText === "사용가능" ? true
@@ -49,11 +60,15 @@ export function selectSeoulElevators(rows, name, line) {
 function suggestStations(rows, query) {
   const search = normalizeSeoulStation(query).toLowerCase();
   const englishSearch = normalizeEnglishStation(query);
-  const stations = new Set();
+  const stations = new Set([...Object.keys(stationNames), ...EXTRA_STATIONS]);
+  const stationsWithData = new Set();
   for (const row of rows) {
     if (!/^EV$/i.test(String(row.ELVTR_SE || "").trim())) continue;
     const station = normalizeSeoulStation(row.STN_NM);
-    if (station && station.length <= 29) stations.add(station);
+    if (station && station.length <= 29) {
+      stations.add(station);
+      stationsWithData.add(station);
+    }
   }
 
   const exact = [];
@@ -68,7 +83,7 @@ function suggestStations(rows, query) {
   }
   return [...exact, ...prefixes, ...matches].slice(0, 6).map(station => {
     const englishName = englishStationLabel(station);
-    return { name: `${station}역`, ...(englishName && { englishName }) };
+    return { name: `${station}역`, ...(englishName && { englishName }), dataAvailable: stationsWithData.has(station) };
   });
 }
 
@@ -93,7 +108,9 @@ export function createSeoulElevatorClient(key, fetchImpl = fetch) {
     if (!pending) {
       pending = (async () => {
         const first = await page(1, PAGE_SIZE);
-        const total = Math.min(Number(first.list_total_count) || 0, 10000);
+        const reportedTotal = Number(first.list_total_count) || 0;
+        const total = Math.min(reportedTotal, 10000);
+        if (reportedTotal > total) console.warn(`Seoul Metro elevator data truncated: ${total} of ${reportedTotal} rows`);
         const starts = [];
         for (let start = PAGE_SIZE + 1; start <= total; start += PAGE_SIZE) starts.push(start);
         const rest = await Promise.all(starts.map((start) => page(start, Math.min(start + PAGE_SIZE - 1, total))));

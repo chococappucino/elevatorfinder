@@ -5,6 +5,7 @@ import { join } from "node:path";
 const workerTemplate = new URL("./serviceWorker.js", import.meta.url);
 const publicShell = [
   "index.html",
+  "app.html",
   "manifest.webmanifest",
   "icons/icon-192.png",
   "icons/icon-512.png",
@@ -21,7 +22,6 @@ export function appShell() {
       base = config.base;
     },
     async writeBundle({ dir }, bundle) {
-      // This entry is intentionally outside the offline shell for devices stuck on an older cached homepage.
       await copyFile(join(dir, "index.html"), join(dir, "app.html"));
       const assets = Object.keys(bundle).filter((file) => /\.(?:js|css)$/.test(file));
       const files = [...publicShell, ...assets].sort();

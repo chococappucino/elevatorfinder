@@ -61,10 +61,17 @@ export async function findSuggestions(query, type = "place", signal) {
 }
 
 export async function findElevatorMovement(name, line, signal) {
-  return request(`/api/elevators${buildQuery({ name, line: line || "" })}`, { signal });
+  return request(`/api/elevators${buildQuery({ name, line: /^\d+$/u.test(String(line || "")) ? line : "" })}`, { signal });
+}
+
+export async function findStationAmenities(name, signal) {
+  return request(`/api/amenities${buildQuery({ name })}`, { signal });
 }
 
 export async function findTransferMovement(transfer, signal) {
+  if (!/^\d+$/u.test(String(transfer.fromLine)) || !/^\d+$/u.test(String(transfer.toLine))) {
+    return { status: "missing", paths: [] };
+  }
   const query = buildQuery({
     station: transfer.station,
     fromLine: transfer.fromLine,

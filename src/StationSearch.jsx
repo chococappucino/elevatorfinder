@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from "react";
-import { findElevatorMovement, findSuggestions } from "./api/routeApi.js";
+import { findElevatorMovement, findStationAmenities, findSuggestions } from "./api/routeApi.js";
 import { normalizeStationName } from "./routeModel.js";
-import { isGroundExitFacility } from "./elevatorPresentation.js";
+import { facilityRole } from "./elevatorPresentation.js";
 import { useLanguage } from "./i18n/LanguageProvider.jsx";
 import { suggestionName } from "./i18n/messages.js";
 import FacilityRow from "./FacilityRow.jsx";
 import SuggestionInput from "./SuggestionInput.jsx";
+import StationAmenities from "./StationAmenities.jsx";
 
 const SAVED_STATIONS_KEY = "naeriljari-saved-stations-v1";
 const MAX_SAVED_STATIONS = 20;
@@ -177,7 +178,7 @@ function LineFacilityGroups({ facilities, mode, t }) {
       aria-label={t(line ? "line.title" : "line.unknown", { line })}
     >
       <h3>
-        {t(line ? "line.platform" : "line.unknown", { line })}{" "}
+        {t(mode === "concourse" ? "station.concourseElevators" : mode === "transfer" ? "station.corridorElevators" : line ? "line.platform" : "line.unknown", { line })}{" "}
         <span>{t("station.platformCount", { count: items.length })}</span>
       </h3>
       {items.map((facility, index) => (
@@ -199,6 +200,7 @@ export default function StationSearch({ online }) {
   const [selectedStation, setSelectedStation] = useState(null);
   const [searched, setSearched] = useState(null);
   const [result, setResult] = useState(null);
+  const [amenities, setAmenities] = useState(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [savedStations, setSavedStations] = useState(() => readSavedStations());
@@ -236,6 +238,7 @@ export default function StationSearch({ online }) {
     requestRef.current?.abort();
     requestRef.current = null;
     setResult(null);
+    setAmenities(null);
     setError("");
     setBusy(false);
   }, [online]);
@@ -278,12 +281,17 @@ export default function StationSearch({ online }) {
       }
 
       setResult(null);
+      setAmenities(null);
       setSearched({ name: station, englishName });
 
+      const amenityPromise = findStationAmenities(station, controller.signal)
+        .catch(() => ({ nursing: [], restrooms: [], sources: { nursing: "rejected", restrooms: "rejected" } }));
       const details = await findElevatorMovement(station, "", controller.signal);
       if (!controller.signal.aborted && online) {
         setResult(details);
       }
+      const amenityResult = await amenityPromise;
+      if (!controller.signal.aborted && online) setAmenities(amenityResult);
     } catch (cause) {
       if (!controller.signal.aborted && online) {
         setError(cause?.messageKey || "error.stationSearch");
@@ -297,8 +305,10 @@ export default function StationSearch({ online }) {
   }
 
   const facilities = Array.isArray(result?.facilities) ? result.facilities : [];
-  const platformFacilities = facilities.filter((facility) => !isGroundExitFacility(facility));
-  const exitFacilities = facilities.filter(isGroundExitFacility);
+  const platformFacilities = facilities.filter((facility) => facilityRole(facility) === "platform");
+  const concourseFacilities = facilities.filter((facility) => facilityRole(facility) === "concourse");
+  const corridorFacilities = facilities.filter((facility) => facilityRole(facility) === "transfer");
+  const exitFacilities = facilities.filter((facility) => facilityRole(facility) === "street");
   const isSaved = searched?.name
     ? savedStations.some((item) => item.name === searched.name)
     : false;
@@ -417,6 +427,8 @@ export default function StationSearch({ online }) {
             <>
               <p className="station-results-help">{t("station.directionsHelp")}</p>
               <LineFacilityGroups facilities={platformFacilities} mode="platform" t={t} />
+              <LineFacilityGroups facilities={concourseFacilities} mode="concourse" t={t} />
+              <LineFacilityGroups facilities={corridorFacilities} mode="transfer" t={t} />
               <p className="station-source">{t("station.source")}</p>
             </>
           ) : (
@@ -433,6 +445,7 @@ export default function StationSearch({ online }) {
               <LineFacilityGroups facilities={exitFacilities} mode="ground" t={t} />
             </section>
           )}
+          <StationAmenities result={amenities} />
         </div>
       )}
     </section>

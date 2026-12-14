@@ -7,7 +7,7 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "test": "node --test src/elevatorDirection.test.js src/elevatorPresentation.test.js src/i18n.test.js src/routeTransfers.test.js src/stationTripModel.test.js && vitest run src/SuggestionInput.test.jsx"
+    "test": "node --test src/elevatorDirection.test.js src/elevatorPresentation.test.js src/i18n.test.js src/routeTransfers.test.js src/stationTripModel.test.js server/seoulAmenities.test.js && vitest run src/SuggestionInput.test.jsx"
   },
   "dependencies": {
     "@vitejs/plugin-react": "latest",

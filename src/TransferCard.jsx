@@ -1,5 +1,5 @@
 import { selectDirectionalElevators } from "./elevatorDirection.js";
-import { facilityPosition, isGroundExitFacility } from "./elevatorPresentation.js";
+import { facilityPosition, facilityRole } from "./elevatorPresentation.js";
 import { demoStationName } from "./demoRoute.js";
 import { useLanguage } from "./i18n/LanguageProvider.jsx";
 import { stopKey } from "./routeModel.js";
@@ -35,9 +35,9 @@ function resolvePlatformSelection(elevatorData, station, line, directionOptions)
 
   const rawFacilities = elevatorData?.[stopKey(station, line)]?.facilities;
   const platformOnly = Array.isArray(rawFacilities)
-    ? rawFacilities.filter((facility) => !isGroundExitFacility(facility))
+    ? rawFacilities.filter((facility) => facilityRole(facility) === "platform")
     : [];
-  return selectDirectionalElevators(platformOnly, directionOptions);
+  return selectDirectionalElevators(platformOnly, { ...directionOptions, station, line });
 }
 
 function selectTransferPath(movement) {
@@ -57,7 +57,6 @@ function corridorStatusKey(path, movement) {
 function TransferSide({ title, line, selected }) {
   const { t } = useLanguage();
   const hasFacilities =
-    selected?.status === "matched" &&
     Array.isArray(selected.facilities) &&
     selected.facilities.length > 0;
 
@@ -70,6 +69,7 @@ function TransferSide({ title, line, selected }) {
 
       {hasFacilities ? (
         <>
+          {selected.status === "unverified" && <p className="transfer-unverified">{t("stationTrip.directionUnverified")}</p>}
           {selected.direction && (
             <p>{t("transfer.platformDirection", { direction: selected.direction })}</p>
           )}
