@@ -287,6 +287,9 @@ export default function SuggestionInput({
                 {suggestion.detail && (
                   <small lang="ko">{suggestion.detail}</small>
                 )}
+                {type === "station" && suggestion.dataAvailable === false && (
+                  <small>{t("suggestions.noElevatorData")}</small>
+                )}
               </li>
             );
           })}

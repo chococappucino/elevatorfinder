@@ -1,13 +1,15 @@
 import { Fragment, useEffect, useId, useRef, useState } from "react";
 import {
   findElevatorMovement,
+  findStationAmenities,
   findPlace,
   findSuggestions,
   findTransitRoutes,
   findTransferMovement,
 } from "./api/routeApi.js";
 import { selectDirectionalElevators } from "./elevatorDirection.js";
-import { isGroundExitFacility } from "./elevatorPresentation.js";
+import { facilityPosition, facilityRole } from "./elevatorPresentation.js";
+import StationAmenities from "./StationAmenities.jsx";
 import { useLanguage } from "./i18n/LanguageProvider.jsx";
 import { suggestionName } from "./i18n/messages.js";
 import {
@@ -15,6 +17,7 @@ import {
   minutes,
   normalizeStationName,
   routeTransfers,
+  lineLabel,
   stopKey,
   subwayLine,
   transferKey,
@@ -141,12 +144,13 @@ async function fetchMap(items, getKey, fetcher, signal) {
 async function loadTripData(route, from, to, signal) {
   const stops = [...new Map(elevatorStops(route).map((s) => [stopKey(s.name, s.line), s])).values()];
   const transfers = [...new Map(routeTransfers(route).map((tr) => [transferKey(tr), tr])).values()];
-  const [elevatorData, groundData, transferData] = await Promise.all([
-    fetchMap(stops, (s) => stopKey(s.name, s.line), (s, sig) => findElevatorMovement(s.name, s.line, sig), signal),
+  const [elevatorData, groundData, transferData, amenityData] = await Promise.all([
+    fetchMap(stops, (s) => stopKey(s.name, s.line), (s, sig) => /^\d+$/u.test(s.line) ? findElevatorMovement(s.name, s.line, sig) : Promise.resolve({ status: "unsupported", facilities: [] }), signal),
     fetchMap([...new Set([from, to])], (name) => name, (name, sig) => findElevatorMovement(name, "", sig), signal),
     fetchMap(transfers, (tr) => transferKey(tr), (tr, sig) => findTransferMovement(tr, sig), signal),
+    fetchMap([...new Set([from, to])], (name) => name, (name, sig) => findStationAmenities(name, sig), signal),
   ]);
-  return { elevatorData, groundData, transferData };
+  return { elevatorData, groundData, transferData, amenityData };
 }
 
 function StationMap({ station, line }) {
@@ -157,9 +161,9 @@ function StationMap({ station, line }) {
   const [zoom, setZoom] = useState(100);
   const image =
     STATION_MAPS[`${normalizeStationName(typeof station === "string" ? station : station?.name)}|${line}`];
-  if (!image) return null;
+  if (!image) return <p className="trip-map-missing">{t("stationTrip.mapMissing")}</p>;
 
-  const title = t("stationTrip.mapTitle", { station: endpointHeading(station, language, t), line });
+  const title = t("stationTrip.mapTitle", { station: endpointHeading(station, language, t), line: lineLabel(line, language) });
   const src = `${import.meta.env.BASE_URL}${image}`;
   const openMap = () => {
     setZoom(typeof window !== "undefined" && window.matchMedia("(max-width: 600px)").matches ? 200 : 100);
@@ -260,36 +264,52 @@ function GroundLocations({ station, result }) {
   );
 }
 
-function PlatformLocations({ station, line, result, nextStation, previousStation, arrivingTransfer = false }) {
+function PlatformLocations({ station, line, result, nextStation, previousStation, showConcourse = false }) {
   const { language, t } = useLanguage();
-  const facilities = (result?.facilities || []).filter((f) => !isGroundExitFacility(f));
-  const selected = arrivingTransfer ? null : selectDirectionalElevators(facilities, { nextStation, previousStation });
-  const shown = arrivingTransfer ? facilities : selected.facilities;
+  const facilities = Array.isArray(result?.facilities) ? result.facilities : [];
+  const platform = facilities.filter((facility) => facilityRole(facility) === "platform");
+  const concourse = facilities.filter((facility) => facilityRole(facility) === "concourse");
+  const corridor = facilities.filter((facility) => facilityRole(facility) === "transfer");
+  const stationName = typeof station === "string" ? station : station?.name;
+  const selected = selectDirectionalElevators(platform, { station: stationName, line, nextStation, previousStation });
+  const shown = selected.facilities;
+  const doors = selected.status === "matched"
+    ? [...new Set(shown.map((facility) => facilityPosition(facility, t).door).filter(Boolean))]
+    : [];
 
   return (
     <div className="trip-platform">
-      <h4>{t("stationTrip.platformAt", { station: endpointHeading(station, language, t), line })}</h4>
+      <h4>{t("stationTrip.platformAt", { station: endpointHeading(station, language, t), line: lineLabel(line, language) })}</h4>
+      {previousStation && doors.length > 0 && <p className="trip-door-cue">{t(doors.length > 1 ? "stationTrip.exitDoorAlternatives" : "stationTrip.exitDoor", { direction: selected.direction, door: doors[0], alternatives: doors.slice(1).join(", ") })}</p>}
       {selected?.status === "unverified" && <p className="trip-caution">{t("stationTrip.directionUnverified")}</p>}
       {shown.length
         ? shown.map((facility, i) => <FacilityRow facility={facility} key={facilityKey(facility, i)} />)
-        : selected?.status !== "unverified" && <p className="trip-caution">{t("stationTrip.platformUnknown")}</p>}
+        : <p className="trip-caution">{t(result?.status === "unsupported" ? "stationTrip.lineUnsupported" : result?.status === "missing" ? "stationTrip.noElevatorData" : result?.status === "unavailable" ? "stationTrip.dataUnavailable" : "stationTrip.platformUnknown")}</p>}
+      {showConcourse && concourse.length > 0 && <div className="trip-concourse">
+        <h4>{t("stationTrip.concourseElevators")}</h4>
+        {concourse.map((facility, i) => <FacilityRow facility={facility} key={facilityKey(facility, i)} />)}
+      </div>}
+      {showConcourse && corridor.length > 0 && <div className="trip-concourse">
+        <h4>{t("stationTrip.corridorElevators")}</h4>
+        {corridor.map((facility, i) => <FacilityRow facility={facility} key={facilityKey(facility, i)} />)}
+      </div>}
     </div>
   );
 }
 
 function TransferGuide({ transfer, elevatorData, movement }) {
-  const { t } = useLanguage();
+  const { t, language } = useLanguage();
   const paths = movement?.paths || [];
   return (
     <li className="trip-step">
       <span className="trip-step-type">{t("transfer.title")}</span>
-      <h3>{t("stationTrip.transferAt", { station: stationTitle(transfer.station, t), from: transfer.fromLine, to: transfer.toLine })}</h3>
-      <SignCue label={t("stationTrip.signTransfer", { line: transfer.toLine })} detail={t("stationTrip.signDirection", { station: stationTitle(transfer.nextStation, t) })} />
+      <h3>{t("stationTrip.transferAt", { station: stationTitle(transfer.station, t), from: lineLabel(transfer.fromLine, language), to: lineLabel(transfer.toLine, language) })}</h3>
+      <SignCue label={t("stationTrip.signTransfer", { line: lineLabel(transfer.toLine, language) })} detail={t("stationTrip.signDirection", { station: stationTitle(transfer.nextStation, t) })} />
       <div className="trip-map-pair">
         <StationMap station={transfer.station} line={transfer.fromLine} />
         <StationMap station={transfer.station} line={transfer.toLine} />
       </div>
-      <PlatformLocations station={transfer.station} line={transfer.fromLine} result={elevatorData[stopKey(transfer.station, transfer.fromLine)]} arrivingTransfer />
+      <PlatformLocations station={transfer.station} line={transfer.fromLine} result={elevatorData[stopKey(transfer.station, transfer.fromLine)]} previousStation={transfer.previousStation} showConcourse />
       {paths.length > 0 && (
         <div className="trip-transfer-path">
           <strong>{t("transfer.details")}</strong>
@@ -313,7 +333,7 @@ function TransferGuide({ transfer, elevatorData, movement }) {
 
 function TripGuide({ trip }) {
   const { language, t } = useLanguage();
-  const { route, elevatorData, groundData, transferData, from, to } = trip;
+  const { route, elevatorData, groundData, transferData, amenityData, from, to } = trip;
   const legs = Array.isArray(route?.legs) ? route.legs : [];
   const rail = legs.filter((leg) => leg.mode === "SUBWAY");
   if (!rail.length) {
@@ -342,15 +362,16 @@ function TripGuide({ trip }) {
         </div>
         <span>{t("route.estimate", { minutes: minutes(route.totalTime) })}</span>
       </div>
-      <p className="trip-summary">{t("stationTrip.summary", { transfers: transfers.length })}</p>
+      <p className="trip-summary">{t("stationTrip.summary", { transfers: transfers.length, count: transfers.length })}</p>
       <ol className="trip-guide-list">
         <li className="trip-step">
           <span className="trip-step-type">{t("stationTrip.start")}</span>
           <h3>{t("stationTrip.startAt", { station: fromHeading })}</h3>
-          <SignCue label={t("stationTrip.signTrain", { line: firstLine })} detail={firstDirection ? t("stationTrip.signDirection", { station: stationTitle(firstDirection, t) }) : undefined} />
+          <SignCue label={t("stationTrip.signTrain", { line: lineLabel(firstLine, language) })} detail={firstDirection ? t("stationTrip.signDirection", { station: stationTitle(firstDirection, t) }) : undefined} />
           <StationMap station={from} line={firstLine} />
           <GroundLocations station={from} result={groundData[fromName]} />
-          <p>{t("stationTrip.followSigns", { line: firstLine })}</p>
+          <StationAmenities result={amenityData[fromName]?.sources ? amenityData[fromName] : { sources: { nursing: "rejected", restrooms: "rejected" } }} />
+          <p>{t("stationTrip.followSigns", { line: lineLabel(firstLine, language) })}</p>
           <PlatformLocations station={from} line={firstLine} result={elevatorData[stopKey(fromName, firstLine)]} nextStation={firstDirection} />
         </li>
         {rail.map((leg, i) => {
@@ -369,7 +390,7 @@ function TripGuide({ trip }) {
             <Fragment key={`${line}-${legIndex >= 0 ? legIndex : i}`}>
               <li className="trip-step">
                 <span className="trip-step-type">{t("stationTrip.ride")}</span>
-                <h3>{t("stationTrip.rideLine", { line, direction: stationTitle(stops[1] || leg.end?.name, t) })}</h3>
+                <h3>{t("stationTrip.rideLine", { line: lineLabel(line, language), direction: stationTitle(stops[1] || leg.end?.name, t) })}</h3>
                 <div className="trip-ride-overview">
                   <div className="trip-ride-stations">
                     <strong>{stationTitle(leg.start?.name, t)}</strong>
@@ -402,10 +423,12 @@ function TripGuide({ trip }) {
         <li className="trip-step">
           <span className="trip-step-type">{t("stationTrip.arrive")}</span>
           <h3>{t("stationTrip.arriveAt", { station: toHeading })}</h3>
+          <PlatformLocations station={to} line={lastLine} result={elevatorData[stopKey(toName, lastLine)]} previousStation={rail.at(-1)?.stops?.at(-2) || rail.at(-1)?.start?.name} showConcourse />
           <SignCue label={t("stationTrip.signExit")} />
           <StationMap station={to} line={lastLine} />
           <p>{t("stationTrip.arrivalNextStep")}</p>
           <GroundLocations station={to} result={groundData[toName]} />
+          <StationAmenities result={amenityData[toName]?.sources ? amenityData[toName] : { sources: { nursing: "rejected", restrooms: "rejected" } }} />
         </li>
       </ol>
       <p className="trip-map-credit">

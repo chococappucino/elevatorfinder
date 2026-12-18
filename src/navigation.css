@@ -451,6 +451,13 @@ h1 { margin: 0 0 1rem; font-size: clamp(1.5rem, 4vw, 1.95rem); line-height: 1.2;
 }
 .station-ground-line { padding-block-start: .65rem; margin-block-start: .65rem; border-top: 1px solid var(--line); }
 .station-ground-line > strong { color: var(--accent); }
+.station-amenities { margin-block-start: 1rem; padding: 1.25rem; border: 1px solid var(--line); border-radius: 1.25rem; background: #fff; }
+.station-amenities h3, .station-amenity-group h4 { margin: 0 0 .75rem; }
+.station-amenity-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); gap: 1rem; }
+.station-amenity-group { padding: 1rem; border-radius: .9rem; background: var(--surface, #f5f7f4); }
+.station-amenity-group ul { list-style: none; margin: 0; padding: 0; }
+.station-amenity-group li { display: grid; gap: .25rem; padding: .65rem 0; border-top: 1px solid var(--line); }
+.station-amenity-group li span, .station-amenity-group li small, .station-amenity-group p { color: var(--muted); line-height: 1.45; }
 
 .transfer-card {
   border: 1px solid #ebd9ae;

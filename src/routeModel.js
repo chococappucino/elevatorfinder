@@ -9,7 +9,12 @@ export function normalizeStationName(name) {
 
 export function subwayLine(leg) {
   const text = String(leg?.route || leg?.lane?.[0]?.route || "");
-  return text.match(/(\d+)호선/u)?.[1] || "";
+  return text.match(/(\d+)호선/u)?.[1] || text.match(/(신분당선|수인분당선|경의중앙선|경춘선|공항철도|우이신설선|신림선|서해선|경강선|인천\d+호선|김포골드라인|GTX-[A-Z])/u)?.[1] || "";
+}
+
+export function lineLabel(line, language = "ko") {
+  if (/^\d+$/u.test(String(line))) return language === "en" ? `Line ${line}` : `${line}호선`;
+  return String(line || "");
 }
 
 export function stopKey(name, line) {

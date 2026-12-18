@@ -3,7 +3,7 @@ import { createRoot } from "react-dom/client";
 import { hasKakaoMapKey, loadKakaoMaps } from "./api/kakaoMaps.js";
 import { findElevatorMovement, findPlace, findTransitRoutes, findTransferMovement } from "./api/routeApi.js";
 import { selectDirectionalElevators } from "./elevatorDirection.js";
-import { isGroundExitFacility } from "./elevatorPresentation.js";
+import { facilityRole, isGroundExitFacility } from "./elevatorPresentation.js";
 import { elevatorCoverage, elevatorStops, legPoints, minutes, normalizeStationName, routeTransfers, stopKey, subwayLine, transferKey } from "./routeModel.js";
 import { demoElevatorData, demoPoints, demoRoutes, demoStationName } from "./demoRoute.js";
 import { LanguageProvider, useLanguage } from "./i18n/LanguageProvider.jsx";
@@ -140,7 +140,7 @@ function ElevatorNote({ stop, data, role, demo }) {
   const details = data[stopKey(stop.name, stop.line)];
   const facilities = details?.facilities || [];
   const groundExits = facilities.filter(isGroundExitFacility);
-  const selected = selectDirectionalElevators(facilities.filter((facility) => !isGroundExitFacility(facility)), stop);
+  const selected = selectDirectionalElevators(facilities.filter((facility) => facilityRole(facility) === "platform"), { ...stop, station: stop.name });
   const visibleFacilities = selected.facilities;
   const station = demo ? demoStationName(stop.name, t) : stop.name;
   const direction = selected.direction;
@@ -531,8 +531,6 @@ function App() {
       {t("app.footer")}
       <div>
         <a href="https://data.seoul.go.kr/dataList/OA-2751/F/1/datasetView.do" target="_blank" rel="noreferrer">{t("suggestions.stationSource")}</a>
-        {" · "}
-        <a href="https://www.data.go.kr/data/15085270/fileData.do" target="_blank" rel="noreferrer">{t("suggestions.tollgateSource")}</a>
       </div>
     </footer>
   </div>;
