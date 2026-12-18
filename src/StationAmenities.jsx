@@ -1,6 +1,7 @@
 import { useLanguage } from "./i18n/LanguageProvider.jsx";
 
-function AmenityList({ title, entries, status, t }) {
+function AmenityList({ title, entries, status }) {
+  const { t } = useLanguage();
   return (
     <section className="station-amenity-group">
       <h4>{title}</h4>
@@ -28,8 +29,8 @@ export default function StationAmenities({ result }) {
     <section className="station-amenities" aria-label={t("amenities.title")}>
       <h3>{t("amenities.title")}</h3>
       <div className="station-amenity-grid">
-        <AmenityList title={t("amenities.nursing")} entries={result.nursing || []} status={result.sources?.nursing} t={t} />
-        <AmenityList title={t("amenities.restroom")} entries={result.restrooms || []} status={result.sources?.restrooms} t={t} />
+        <AmenityList title={t("amenities.nursing")} entries={result.nursing || []} status={result.sources?.nursing} />
+        <AmenityList title={t("amenities.restroom")} entries={result.restrooms || []} status={result.sources?.restrooms} />
       </div>
       <p className="station-source">{t("amenities.source")}</p>
     </section>
