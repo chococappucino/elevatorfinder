@@ -37,6 +37,8 @@ Elego is a React webapp focused on the **Seoul subway system**. It uses Kakao fo
 
 For the dated progress record and what remains to verify, see [PROJECT_UPDATES.md](PROJECT_UPDATES.md).
 
+For the next stream's UI review, priorities, pull-request snapshot, and mobile design concepts, see [the design review brief](design/STREAM_DESIGN_REVIEW.md).
+
 For the current beta routing rules, official source inventory, reported station conflicts and field-check plan, see [the beta data audit](docs/beta-data-audit.md). Public privacy and navigation copy is being prepared for owner review.
 
 ### Route and elevator guidance
