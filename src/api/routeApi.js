@@ -64,11 +64,10 @@ export async function findSuggestions(query, type = "place", signal) {
 
 export async function findElevatorMovement(name, line, signal) {
   const number = elevatorLookupLine(line);
-  const data = await request(`/api/elevators${buildQuery({ name, line: number })}`, { signal });
   // The API accepts numbers only. An unfiltered interchange response can
   // contain records for other operators, never assign those to a named line.
   if (line && !number) return { status: "unsupported", facilities: [], paths: [] };
-  return data;
+  return request(`/api/elevators${buildQuery({ name, line: number })}`, { signal });
 }
 
 export async function findTransferMovement(transfer, signal) {

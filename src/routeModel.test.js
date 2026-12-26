@@ -43,9 +43,14 @@ test("Gangnam to Gimpo Airport keeps the operator and Line 9 separate", async ({
   const elevators = await findElevatorMovement("강남", "신분당선");
   assert.equal(elevators.status, "unsupported");
   assert.deepEqual(elevators.facilities, []);
-  assert.equal(calls[0].searchParams.get("line"), "");
   assert.equal((await findTransferMovement(transfer)).status, "unsupported");
-  assert.equal(calls.length, 1);
+  assert.equal(calls.length, 0);
+
+  for (const line of ["", "2"]) {
+    const result = await findElevatorMovement("강남", line);
+    assert.deepEqual(result.facilities, [{ line: "2" }]);
+  }
+  assert.deepEqual(calls.map(url => url.searchParams.get("line")), ["", "2"]);
 });
 
 test("station order covers numbered lines, branches and one-way loops", () => {
