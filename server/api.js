@@ -213,13 +213,13 @@ export function createApiHandler({ kakaoRestKey, kricKey, seoulKey }) {
     try {
       if (url.pathname === "/routes" && request.method === "POST") {
         if (!configured(kakaoRestKey)) return sendError(response, 503, "kakao_not_configured", "지금은 장소와 경로를 검색할 수 없어요. 잠시 후 다시 시도해 주세요.");
-        const { start, end } = await readJson(request);
+        const { start, end, includeGeometry } = await readJson(request);
         if (!validPoint(start) || !validPoint(end)) return sendError(response, 400, "invalid_route_points", "출발지와 도착지 좌표를 확인해 주세요.");
         const payload = await kakaoGet("routing/publictraffic", {
           start_x: start.lng, start_y: start.lat,
           end_x: end.lng, end_y: end.lat,
         }, kakaoRestKey);
-        const itineraries = normalizeKakaoRoutes(payload);
+        const itineraries = normalizeKakaoRoutes(payload, { includeGeometry: includeGeometry !== false });
         if (!itineraries.length) return sendError(response, 404, "no_routes", "이 출발지와 도착지의 대중교통 경로를 찾지 못했어요.");
         return sendJson(response, 200, { itineraries });
       }

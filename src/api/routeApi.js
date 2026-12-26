@@ -44,10 +44,18 @@ async function request(path, options = {}) {
 }
 
 export async function findTransitRoutes(start, end, signal) {
+  return transitRoutes(start, end, signal, true);
+}
+
+export async function findStationTripRoutes(start, end, signal) {
+  return transitRoutes(start, end, signal, false);
+}
+
+async function transitRoutes(start, end, signal, includeGeometry) {
   const data = await request("/api/routes", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ start, end }),
+    body: JSON.stringify({ start, end, ...(!includeGeometry && { includeGeometry: false }) }),
     signal,
   });
   return data.itineraries ?? [];
