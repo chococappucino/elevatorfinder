@@ -262,6 +262,10 @@ export function createApiHandler({ kakaoRestKey, kricKey, seoulKey }) {
         const name = normalizedName(url.searchParams.get("name"));
         const line = url.searchParams.get("line") || "";
         if (!name || name.length > 30 || (line && !/^\d+$/.test(line))) return sendError(response, 400, "invalid_station", "역 이름과 노선을 확인해 주세요.");
+        if (url.searchParams.get("fields") === "facilities") {
+          const facilities = await seoulElevators?.find(name, line).catch(() => []) ?? [];
+          return sendJson(response, 200, { facilities });
+        }
         const [seoulResult, kricResult] = await Promise.allSettled([
           seoulElevators ? seoulElevators.find(name, line) : Promise.resolve([]),
           configured(kricKey) ? kricElevatorPaths(name, line, kricKey) : Promise.resolve([]),
