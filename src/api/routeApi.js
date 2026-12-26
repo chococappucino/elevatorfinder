@@ -43,6 +43,12 @@ async function request(path, options = {}) {
   return readResponse(response);
 }
 
+export async function findPlanFacilities(name, line, signal) {
+  const number = elevatorLookupLine(line);
+  if (line && !number) return { facilities: [] };
+  return request(`/api/elevators${buildQuery({ name, line: number, fields: "facilities" })}`, { signal });
+}
+
 export async function findTransitRoutes(start, end, signal) {
   const data = await request("/api/routes", {
     method: "POST",

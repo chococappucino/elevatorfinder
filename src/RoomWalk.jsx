@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { findElevatorMovement } from "./api/routeApi.js";
+import { findPlanFacilities } from "./api/routeApi.js";
 import { useLanguage } from "./i18n/LanguageProvider.jsx";
 import { roomDescription } from "./nursingRooms.js";
 import { roomFrame, roomLifts, roomRideBlocked, roomRoute, roomStart, roomTimeline } from "./roomRoutes.js";
@@ -16,7 +16,7 @@ export function usePlanReports(model,facilities) {
   useEffect(()=>{
     if (reported || !navigator.onLine) return;
     const request=new AbortController();
-    findElevatorMovement(station,line,request.signal).then(result=>{
+    findPlanFacilities(station,line,request.signal).then(result=>{
       if (!request.signal.aborted) setReport({station,line,facilities:result.facilities});
     }).catch(()=>{});
     return ()=>request.abort();
