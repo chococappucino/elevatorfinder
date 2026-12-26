@@ -1,5 +1,17 @@
 import { isGroundExitFacility } from "./elevatorPresentation.js";
-import { normalizeStationName, subwayLine } from "./routeModel.js";
+import { elevatorLookupLine, normalizeStationName, subwayLine } from "./routeModel.js";
+
+export function groundLookupStations(route, from, to) {
+  // TripGuide only uses whole-station results alongside line facilities.
+  // Unsupported named lines never supply those, but a blank line can.
+  const rail = route.legs.filter((leg) => leg.mode === "SUBWAY");
+  const stations = new Set();
+  for (const [name, leg] of [[from, rail[0]], [to, rail.at(-1)]]) {
+    const line = subwayLine(leg);
+    if (!line || elevatorLookupLine(line)) stations.add(name);
+  }
+  return [...stations];
+}
 
 export function hyehwaApproach(leg) {
   if (leg?.mode !== "SUBWAY" || normalizeStationName(leg.end?.name) !== "혜화" || subwayLine(leg) !== "4") return null;
