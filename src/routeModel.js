@@ -53,13 +53,26 @@ export function stopKey(name, line) {
 }
 
 export function elevatorStops(itinerary) {
+  return collectElevatorStops(itinerary, true);
+}
+
+// StationTrip uses the arriving platform and a separate transfer path.
+// Map coverage still needs both sides of each transfer.
+export function stationTripElevatorStops(itinerary) {
+  return collectElevatorStops(itinerary, false);
+}
+
+function collectElevatorStops(itinerary, includeTransferStarts) {
   const stops = new Map();
   const legs = Array.isArray(itinerary?.legs) ? itinerary.legs : [];
 
+  let firstRide = true;
   for (const leg of legs) {
     if (leg?.mode !== "SUBWAY") continue;
     const line = subwayLine(leg);
-    for (const point of [leg.start, leg.end]) {
+    const points = firstRide || includeTransferStarts ? [leg.start, leg.end] : [leg.end];
+    firstRide = false;
+    for (const point of points) {
       const name = normalizeStationName(point?.name);
       if (!name) continue;
       const key = stopKey(name, line);

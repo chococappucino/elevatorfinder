@@ -19,7 +19,7 @@ import { directionLabel } from "./elevatorPresentation.js";
 import { useLanguage } from "./i18n/LanguageProvider.jsx";
 import { suggestionName } from "./i18n/messages.js";
 import {
-  elevatorStops,
+  stationTripElevatorStops as elevatorStops,
   lineLabel,
   minutes,
   normalizeStationName,

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { findElevatorMovement, findTransferMovement } from "./api/routeApi.js";
-import { elevatorLookupLine, elevatorStops, lineLabel, routeTransfers, stopKey, subwayLine } from "./routeModel.js";
+import { elevatorLookupLine, elevatorStops, stationTripElevatorStops, lineLabel, routeTransfers, stopKey, subwayLine } from "./routeModel.js";
 import { adjacentStations, directionNeighbor, directionTerminus } from "./subwayNetwork.js";
 import { stationTripOptions } from "./stationTripModel.js";
 import stationNames from "../server/seoulStationNames.js";
@@ -9,6 +9,27 @@ import stationNames from "../server/seoulStationNames.js";
 const leg = (route, ...stops) => ({
   route, stops, mode: "SUBWAY",
   start: { name: stops[0] }, end: { name: stops.at(-1) },
+});
+
+test("station trips request only the initial departure and each arrival", async ({ mock }) => {
+  const route = { legs: [
+    leg("4호선", "혜화역", "동대문"), { mode: "WALK" }, leg("1호선", "동대문역", "서울역"),
+  ] };
+  const calls = [];
+  mock.method(globalThis, "fetch", async (url) => {
+    const params = new URL(url, "https://example.test").searchParams;
+    calls.push(stopKey(params.get("name"), params.get("line")));
+    return Response.json({ facilities: [] });
+  });
+  const load = (stops) => Promise.all(stops.map(({ name, line }) => findElevatorMovement(name, line)));
+  await load([route].flatMap(elevatorStops));
+  assert.deepEqual(calls, ["혜화|4", "동대문|4", "동대문|1", "서울|1"]);
+  calls.length = 0;
+  const tripStops = () => stationTripElevatorStops(route);
+  await load(tripStops());
+  assert.deepEqual(calls, ["혜화|4", "동대문|4", "서울|1"]);
+  route.legs.push(leg("1호선", "서울", "동대문역"), leg("4호선", "동대문", "혜화"));
+  assert.deepEqual(tripStops().map(s => stopKey(s.name, s.line)), ["혜화|4", "동대문|4", "서울|1", "동대문|1"]);
 });
 
 test("preserves named line keys without a blank or redundant 호선", () => {
