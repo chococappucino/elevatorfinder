@@ -136,7 +136,7 @@ async function kricRequest(path, params, key) {
   }
 }
 
-async function lookupStation(name, line, key) {
+async function fetchStation(name, line, key) {
   const payload = await kricRequest("convenientInfo/stationInfo", {
     stinNm: normalizedName(name),
     lnCd: /^\d+$/.test(line) ? line : "",
@@ -148,8 +148,8 @@ async function lookupStation(name, line, key) {
   ) || null;
 }
 
-async function kricElevatorPaths(name, line, key) {
-  const station = await lookupStation(name, line, key);
+async function kricElevatorPaths(name, line, key, lookupStation) {
+  const station = await lookupStation(name, line);
   if (!station) return [];
   const payload = await kricRequest("vulnerableUserInfo/stationElevatorMovement", {
     railOprIsttCd: String(station.railOprIsttCd || ""),
@@ -188,11 +188,11 @@ export function parseKricTransferRows(payload) {
   }));
 }
 
-async function kricTransferPaths({ station, fromLine, toLine, previousStation, nextStation }, key) {
+async function kricTransferPaths({ station, fromLine, toLine, previousStation, nextStation }, key, lookupStation) {
   const [current, previous, next] = await Promise.all([
-    lookupStation(station, fromLine, key),
-    lookupStation(previousStation, fromLine, key),
-    lookupStation(nextStation, toLine, key),
+    lookupStation(station, fromLine),
+    lookupStation(previousStation, fromLine),
+    lookupStation(nextStation, toLine),
   ]);
   if (!current || !previous || !next) return [];
   const payload = await kricRequest("vulnerableUserInfo/transferMovement", {
@@ -207,6 +207,17 @@ async function kricTransferPaths({ station, fromLine, toLine, previousStation, n
 }
 
 export function createApiHandler({ kakaoRestKey, kricKey, seoulKey }) {
+  // Share in-flight KRIC reads across endpoints without caching completed results.
+  const pendingStations = new Map();
+  function lookupStation(name, line) {
+    const id = JSON.stringify([name, line]);
+    if (!pendingStations.has(id)) {
+      pendingStations.set(id, fetchStation(name, line, kricKey)
+        .finally(() => pendingStations.delete(id)));
+    }
+    return pendingStations.get(id);
+  }
+
   const seoulElevators = configured(seoulKey) ? createSeoulElevatorClient(seoulKey) : null;
   return async (request, response, next) => {
     const url = new URL(request.url, "http://localhost");
@@ -251,7 +262,7 @@ export function createApiHandler({ kakaoRestKey, kricKey, seoulKey }) {
         if (!configured(kricKey)) return sendJson(response, 503, { error: "지금은 역 위치를 확인할 수 없어요. 잠시 후 다시 시도해 주세요." });
         const name = normalizedName(url.searchParams.get("name"));
         if (!name || name.length > 30) return sendJson(response, 400, { error: "역 이름을 확인해 주세요." });
-        const station = await lookupStation(name, url.searchParams.get("line") || "", kricKey);
+        const station = await lookupStation(name, url.searchParams.get("line") || "");
         const lat = Number(station?.stinLocLat);
         const lng = Number(station?.stinLocLon);
         if (!validPoint({ lat, lng })) return sendJson(response, 404, { error: "이 역의 위치를 찾지 못했어요." });
@@ -264,7 +275,7 @@ export function createApiHandler({ kakaoRestKey, kricKey, seoulKey }) {
         if (!name || name.length > 30 || (line && !/^\d+$/.test(line))) return sendError(response, 400, "invalid_station", "역 이름과 노선을 확인해 주세요.");
         const [seoulResult, kricResult] = await Promise.allSettled([
           seoulElevators ? seoulElevators.find(name, line) : Promise.resolve([]),
-          configured(kricKey) ? kricElevatorPaths(name, line, kricKey) : Promise.resolve([]),
+          configured(kricKey) ? kricElevatorPaths(name, line, kricKey, lookupStation) : Promise.resolve([]),
         ]);
         const facilities = seoulResult.status === "fulfilled" ? seoulResult.value : [];
         const paths = kricResult.status === "fulfilled" ? kricResult.value : [];
@@ -292,7 +303,7 @@ export function createApiHandler({ kakaoRestKey, kricKey, seoulKey }) {
           return sendJson(response, 400, { error: "환승역과 노선을 확인해 주세요." });
         }
         if (!configured(kricKey)) return sendJson(response, 200, { status: "not_configured", paths: [] });
-        const paths = await kricTransferPaths(transfer, kricKey);
+        const paths = await kricTransferPaths(transfer, kricKey, lookupStation);
         return sendJson(response, 200, { status: paths.length ? "available" : "missing", paths });
       }
 
