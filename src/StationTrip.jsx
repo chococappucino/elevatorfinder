@@ -9,7 +9,7 @@ import { PlatformLocations } from "./StationGuidance.jsx";
 import HyehwaBriefing from "./HyehwaBriefing.jsx";
 import { Fragment, useEffect, useRef, useState } from "react";
 import {
-  findElevatorMovement,
+  findElevatorMovement as requestElevatorMovement,
   findPlace,
   findSuggestions,
   findTransitRoutes,
@@ -140,7 +140,15 @@ async function fetchMap(items, getKey, fetcher, signal) {
   );
 }
 
-async function loadTripData(route, from, to, signal) {
+export async function loadTripData(route, from, to, signal) {
+  // Without a line, platform and street guidance request the same station report.
+  const reports = new Map();
+  function findElevatorMovement(name, line, signal) {
+    const key = JSON.stringify([name, line]);
+    if (!reports.has(key)) reports.set(key, requestElevatorMovement(name, line, signal));
+    return reports.get(key);
+  }
+
   const stops = [...new Map(elevatorStops(route).map((s) => [stopKey(s.name, s.line), s])).values()];
   const transfers = [...new Map(routeTransfers(route).map((tr) => [transferKey(tr), tr])).values()];
   const [elevatorData, groundData, transferData] = await Promise.all([
