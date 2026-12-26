@@ -28,7 +28,7 @@ import {
   subwayLine,
   transferKey,
 } from "./routeModel.js";
-import { stationTripOptions, groundElevators, hyehwaApproach, resolveStationQuery } from "./stationTripModel.js";
+import { stationTripOptions, groundElevators, groundLookupStations, hyehwaApproach, resolveStationQuery } from "./stationTripModel.js";
 import { boardingPosition } from "./boardingPosition.js";
 import FacilityRow from "./FacilityRow.jsx";
 import SuggestionInput from "./SuggestionInput.jsx";
@@ -145,7 +145,7 @@ async function loadTripData(route, from, to, signal) {
   const transfers = [...new Map(routeTransfers(route).map((tr) => [transferKey(tr), tr])).values()];
   const [elevatorData, groundData, transferData] = await Promise.all([
     fetchMap(stops, (s) => stopKey(s.name, s.line), (s, sig) => findElevatorMovement(s.name, s.line, sig), signal),
-    fetchMap([...new Set([from, to])], (name) => name, (name, sig) => findElevatorMovement(name, "", sig), signal),
+    fetchMap(groundLookupStations(route, from, to), (name) => name, (name, sig) => findElevatorMovement(name, "", sig), signal),
     fetchMap(transfers, (tr) => transferKey(tr), (tr, sig) => findTransferMovement(tr, sig), signal),
   ]);
   return { elevatorData, groundData, transferData };

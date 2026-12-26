@@ -1,6 +1,19 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { chooseStationTrip, groundElevators, resolveStationQuery } from "./stationTripModel.js";
+import { chooseStationTrip, groundElevators, groundLookupStations, resolveStationQuery } from "./stationTripModel.js";
+
+test("ground lookups skip only endpoints on unsupported named lines", () => {
+  const rail = (route) => ({ mode: "SUBWAY", route });
+  const stations = (first, last) => groundLookupStations(
+    { legs: [rail(first), { mode: "WALK" }, rail(last)] }, "강남", "서울"
+  );
+  assert.deepEqual(stations("신분당선", "공항철도"), []);
+  assert.deepEqual(stations("신분당선", "1호선"), ["서울"]);
+  assert.deepEqual(stations("2호선", "공항철도"), ["강남"]);
+  assert.deepEqual(stations("2호선", "1호선"), ["강남", "서울"]);
+  assert.deepEqual(stations("", ""), ["강남", "서울"]);
+  assert.deepEqual(groundLookupStations({ legs: [rail("2호선")] }, "강남", "강남"), ["강남"]);
+});
 
 test("chooses a subway trip with a same-station transfer instead of a bus route", () => {
   const rail = {
