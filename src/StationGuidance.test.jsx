@@ -1,11 +1,11 @@
 // @vitest-environment jsdom
 import "@testing-library/jest-dom/vitest";
 import { cleanup, render, screen, within } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { LanguageProvider } from "./i18n/LanguageProvider.jsx";
 import { LANGUAGE_STORAGE_KEY } from "./i18n/messages.js";
 import { PlatformLocations } from "./StationGuidance.jsx";
-import { TripGuide } from "./StationTrip.jsx";
+import { loadTripData, TripGuide } from "./StationTrip.jsx";
 import { getEmptyMessageKey } from "./StationSearch.jsx";
 import TransferCard from "./TransferCard.jsx";
 import StationMap from "./StationMap.jsx";
@@ -37,6 +37,30 @@ const ddp5 = report(
   record("5", "대합실(6,7번 출입구 사이)", "B1-B4"),
   record("5", "청구방면 1-1,을지로4가 방면10-4", "B1-B5"),
 );
+
+it("shares unfiltered elevator requests only within the current trip", async () => {
+  const fetch = vi.spyOn(globalThis, "fetch").mockImplementation(async (url) => {
+    const params = new URL(url, "https://example.org").searchParams;
+    return Response.json({ name: params.get("name"), line: params.get("line") });
+  });
+  try {
+    const load = (line) => loadTripData({ legs: [leg(line, "혜화", "서울")] }, "혜화", "서울");
+    const trip = await load("");
+    expect(fetch).toHaveBeenCalledTimes(2);
+    for (const name of ["혜화", "서울"]) {
+      expect(trip.groundData[name]).toEqual({ name, line: "" });
+      expect(trip.elevatorData[stopKey(name, "")]).toEqual(trip.groundData[name]);
+    }
+    await load("");
+    expect(fetch).toHaveBeenCalledTimes(4);
+    const numbered = await load("4호선");
+    expect(fetch).toHaveBeenCalledTimes(8);
+    expect(numbered.elevatorData[stopKey("혜화", "4")].line).toBe("4");
+    expect(numbered.groundData["혜화"].line).toBe("");
+  } finally {
+    fetch.mockRestore();
+  }
+});
 
 describe("rider-facing instructions", () => {
   it("shows the destination elevator while telling the rider which train to take", () => {
