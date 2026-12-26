@@ -12,7 +12,7 @@ import {
   findElevatorMovement,
   findPlace,
   findSuggestions,
-  findTransitRoutes,
+  findStationTripRoutes,
   findTransferMovement,
 } from "./api/routeApi.js";
 import { directionLabel } from "./elevatorPresentation.js";
@@ -560,7 +560,7 @@ export default function StationTrip({ online }) {
       };
 
       const [start, end] = await Promise.all([findPlace(`${from}역`, signal), findPlace(`${to}역`, signal)]);
-      const options = stationTripOptions(await findTransitRoutes(start, end, signal), from, to);
+      const options = stationTripOptions(await findStationTripRoutes(start, end, signal), from, to);
       const [route] = options;
       if (!route) {
         setError("stationTrip.noSubway");

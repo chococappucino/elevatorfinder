@@ -11,13 +11,13 @@ function stopName(step, first) {
   return String((first ? stops[0] : stops.at(-1))?.name || "").trim();
 }
 
-export function normalizeKakaoRoutes(payload) {
+export function normalizeKakaoRoutes(payload, { includeGeometry = true } = {}) {
   if (payload?.status !== "OK" || !Array.isArray(payload.routes)) return [];
   return payload.routes.slice(0, 3).map((route) => {
     const steps = Array.isArray(route.steps) ? route.steps : [];
     const legs = steps.map((step, index) => {
       const properties = step.properties || {};
-      const points = (step.path?.points || []).map(coordinate).filter(Boolean);
+      const points = includeGeometry ? (step.path?.points || []).map(coordinate).filter(Boolean) : [];
       const first = points[0];
       const last = points.at(-1);
       const mode = properties.type === "WALKING" ? "WALK" : properties.type;
@@ -35,9 +35,9 @@ export function normalizeKakaoRoutes(payload) {
         stops: Array.isArray(properties.stops) ? properties.stops.map((stop) => String(stop?.name || "").trim()).filter(Boolean) : [],
         sectionTime: Number(properties.time) || 0,
         distance: Number(properties.distance) || 0,
-        start: { ...startLabel, lat: first?.lat, lon: first?.lng },
-        end: { ...endLabel, lat: last?.lat, lon: last?.lng },
-        points,
+        start: includeGeometry ? { ...startLabel, lat: first?.lat, lon: first?.lng } : startLabel,
+        end: includeGeometry ? { ...endLabel, lat: last?.lat, lon: last?.lng } : endLabel,
+        ...(includeGeometry && { points }),
       };
     });
     return {
