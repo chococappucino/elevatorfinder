@@ -28,3 +28,21 @@ test("place suggestions return distinguishable results with valid coordinates", 
     { name: "의왕TG", lat: 37.337, lng: 126.972, detail: "경기 의왕시 왕곡동 260", englishName: "Uiwang Tollgate", type: "tollgate" },
   ]);
 });
+
+test("place requests only the first match from address search and keyword fallback", async ({ mock }) => {
+  const calls = [];
+  mock.method(globalThis, "fetch", async (url) => {
+    calls.push([url.pathname.split("/").pop(), url.searchParams.get("size")]);
+    const miss = url.searchParams.get("query") === "city" && url.pathname.endsWith("/address.json");
+    return Response.json({ documents: miss ? [] : [{ place_name: "City Hall", x: "126.978", y: "37.567" }] });
+  });
+  const handler = createApiHandler({ kakaoRestKey: "test-key" });
+  for (const query of ["address", "city"]) {
+    let payload;
+    const response = { setHeader() {}, end(body) { payload = JSON.parse(body); } };
+    await handler({ url: "/place?query=" + query, method: "GET" }, response, () => assert.fail("Expected place endpoint"));
+    assert.equal(response.statusCode, 200);
+    assert.deepEqual(payload, { name: "City Hall", lat: 37.567, lng: 126.978 });
+  }
+  assert.deepEqual(calls, [["address.json", "1"], ["address.json", "1"], ["keyword.json", "1"]]);
+});

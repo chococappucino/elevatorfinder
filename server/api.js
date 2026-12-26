@@ -60,10 +60,10 @@ async function kakaoGet(path, params, key) {
 }
 
 async function kakaoPlace(query, key) {
-  const address = await kakaoGet("local/search/address.json", { query }, key);
+  const address = await kakaoGet("local/search/address.json", { query, size: 1 }, key);
   let place = address.documents?.[0];
   if (!place) {
-    const keyword = await kakaoGet("local/search/keyword.json", { query, size: 5 }, key);
+    const keyword = await kakaoGet("local/search/keyword.json", { query, size: 1 }, key);
     place = keyword.documents?.[0];
   }
   return placeFromDocument(place, query);
