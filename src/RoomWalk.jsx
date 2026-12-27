@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { findElevatorMovement } from "./api/routeApi.js";
 import { useLanguage } from "./i18n/LanguageProvider.jsx";
+import { englishDirection } from "./i18n/stationLocations.js";
 import { roomDescription } from "./nursingRooms.js";
-import { roomFrame, roomLifts, roomRideBlocked, roomRoute, roomStart, roomTimeline } from "./roomRoutes.js";
+import { arrivalLifts, arrivalRoute, roomFrame, roomLifts, roomRideBlocked, roomRoute, roomStart, roomTimeline } from "./roomRoutes.js";
 import { liftLabel } from "./stationGuides.js";
+import { departureRoute, departureStart, transferChoices } from "./boardingRoutes.js";
 
 // Fetch only for the open viewer. Interchanges can file a platform lift
 // under another line (Cheonggu's Line 5 lift belongs to Line 6).
@@ -31,15 +33,25 @@ export function usePlanReports(model,facilities) {
   },[reported,fresh,facilities]);
 }
 
-export function useRoomWalk({model,place,facilities,journey,target,atRoom,scene,ready}) {
+export function useRoomWalk({model,place,facilities,journey,target,atRoom,fromHall,scene,ready,arrivalLine,departure,transferLine}) {
   const [direction,setDirection]=useState();
-  const lifts=useMemo(()=>roomLifts(model,place,facilities),[model,place,facilities]);
-  const {choices,lift,preferred}=roomStart(lifts,target,journey,direction);
-  const blocked=roomRideBlocked(lift) ||
-    !!(target?.outage && target.line===place?.line && target.id===lift?.id);
+  const lifts=useMemo(()=>place?.exit ? arrivalLifts(model,place,facilities,arrivalLine,journey?.previousStation) :
+    roomLifts(model,place,facilities),[model,place,facilities,arrivalLine,journey?.previousStation]);
+  const transfers=useMemo(()=>transferLine && place ? transferChoices(model,arrivalLine,transferLine,facilities,journey) :
+    [],[model,place,arrivalLine,transferLine,facilities,journey]);
+  const {choices,lift,preferred}=transferLine ? {choices:transfers,preferred:
+    transfers.find(c=>c.key===direction) || (transfers.length===1 ? transfers[0] : undefined)} :
+    departure ? departureStart(model,lifts,target,journey,direction) : roomStart(lifts,target,journey,direction);
+  const selected=transferLine || departure ? preferred : place?.exit ?
+    preferred || (choices.length===1 && choices[0].mapOnly ? choices[0] : undefined) : lift;
+  const blocked=roomRideBlocked(selected) ||
+    !!(!transferLine && target?.outage && target.line===selected?.line && target.id===selected.id);
   // A service refresh that only adds another sign or confirms operation
   // must not rebuild the scene or rewind a walk in progress.
-  const route=useMemo(()=>blocked ? undefined : roomRoute(model,place,lift),[model,place,lift?.id,lift?.from,lift?.transfer?.lift.id,blocked]);
+  const route=useMemo(()=>blocked ? undefined : transferLine ? selected?.route :
+    departure ? departureRoute(model,place,selected) : place?.exit ? arrivalRoute(model,place,selected) :
+    roomRoute(model,place,selected),[model,place,selected?.key,selected?.id,selected?.from,selected?.transfer?.lift.id,
+      selected?.sign?.conflict,blocked,departure,transferLine]);
   const timeline=useMemo(()=>route && roomTimeline(route),[route]);
   const elapsed=useRef(0),progress=useRef(null);
   const [playing,setPlaying]=useState(false), [index,setIndex]=useState(0);
@@ -49,8 +61,9 @@ export function useRoomWalk({model,place,facilities,journey,target,atRoom,scene,
 
   useEffect(()=>{
     if (!timeline) return;
-    elapsed.current=atRoom ? timeline.duration : 0;
-    setIndex(atRoom ? timeline.steps.length-1 : 0);
+    const start=atRoom ? timeline.steps.length-1 : fromHall ? timeline.steps.findIndex(s=>s.type==="transfer" || s.type==="approach") : 0;
+    elapsed.current=timeline.steps[start].start;
+    setIndex(start);
     const reduced=matchMedia("(prefers-reduced-motion: reduce)");
     setPlaying(!atRoom && !reduced.matches && !document.hidden);
     function pause() { if (document.hidden || reduced.matches) setPlaying(false); }
@@ -60,7 +73,7 @@ export function useRoomWalk({model,place,facilities,journey,target,atRoom,scene,
       document.removeEventListener("visibilitychange",pause);
       reduced.removeEventListener("change",pause);
     };
-  },[timeline,atRoom,direction]);
+  },[timeline,atRoom,direction,fromHall]);
 
   function draw(ms) {
     elapsed.current=ms;
@@ -85,7 +98,7 @@ export function useRoomWalk({model,place,facilities,journey,target,atRoom,scene,
     // The plan viewer installs this route on the same React commit.
     id=requestAnimationFrame(tick);
     return ()=>cancelAnimationFrame(id);
-  },[ready,playing,timeline,atRoom,direction]);
+  },[ready,playing,timeline,atRoom,direction,fromHall]);
 
   function seek(i) {
     if (!ready || !timeline?.steps[i]) return;
@@ -97,7 +110,7 @@ export function useRoomWalk({model,place,facilities,journey,target,atRoom,scene,
     else setPlaying(p=>!p);
   }
   return {route,choices,preferred,setDirection,blocked,step,playing,end,progress,
-    index,last,seek,toggle,elapsed,timeline};
+    index,last,seek,toggle,elapsed,timeline,pause:()=>setPlaying(false)};
 }
 
 export function WalkControls({walk}) {
@@ -123,9 +136,67 @@ export function WalkControls({walk}) {
   </>;
 }
 
-export function WalkCue({walk,place}) {
+function BoardingCue({walk,hideSkip,alightDoor}) {
   const {t,language}=useLanguage();
   const {route,step}=walk;
+  const {board,origin,from,to,gate}=route;
+  const destination=t("line.platform",board);
+  const direction=board.sign?.direction || board.direction;
+  const toward=direction && t("stationTrip.signDirection",{station:
+    language==="en" ? englishDirection(direction,board.line) || direction : direction});
+  const start=origin ? t("line.title",origin)+" · "+from :
+    route.plan.exitApproachOnly ? t("departure.inside",route) :
+    from+" "+(route.directionOnly || route.exit==="street" ? t("arrival.street") : t("guide.exit",route));
+  const instruction=step.type==="lift" ? "rooms.ride" :
+    step.type==="arrived" ? "departure.arrived" :
+    step.floor===gate?.floor ? (step.type==="approach" ? "departure.platformGate" : "departure.enter") :
+    step.type==="approach" ? "departure.board" :
+    step.type==="transfer" ? "rooms.changeLift" :
+    origin ? "boarding.transferWalk" : "rooms.walkLift";
+  const path=[start,route.via?.floor,route.transfer?.floor,t("line.title",board)+" · "+to].filter(Boolean).join(" → ");
+  const door=board.sign && !board.sign.conflict && t("guide.boardAt",board.sign);
+  const sign=[toward,door && alightDoor ? t("journey.platformDoor",{door}) : door].filter(Boolean).join(" · ");
+  const onPlatform=step.type==="approach" || walk.end;
+  return <div className="room-cue" role="status">
+    <div><strong>{t(instruction,{...step,destination})}</strong>
+      <small>{onPlatform && sign || path}</small>
+      {onPlatform && alightDoor && <small className="journey-door">{alightDoor}</small>}
+    </div>
+    {!hideSkip && !walk.end && <button type="button" onClick={()=>walk.seek(walk.last)}>{t("departure.skip")}</button>}
+  </div>;
+}
+
+export function WalkCue({walk,place,hideSkip=false,alightDoor}) {
+  const {t,language}=useLanguage();
+  const {route,step}=walk;
+  if (route.board) return <BoardingCue walk={walk} hideSkip={hideSkip} alightDoor={alightDoor}/>;
+  if (route.exit) {
+    const {exit,gate}=route;
+    const street=exit==="street";
+    const destination=street ? t("arrival.street") : t("guide.exit",{exit});
+    const platformGate=gate?.floor===route.from;
+    const direction=route.lift.path.direction;
+    const instruction=step.type==="lift" ? "rooms.ride" :
+      step.type==="platform" && platformGate ? "arrival.platformGate" :
+      step.type==="transfer" ? gate?.floor===step.floor ? "arrival.transfer" : "arrival.change" :
+      step.type==="approach" && gate?.floor===route.to ? "arrival.level" :
+      step.type==="approach" && (street || route.directionOnly) ? "arrival.landing" :
+      step.type==="arrived" && route.plan.exitApproachOnly ? "arrival.approachArrived" :
+      step.type==="arrived" && route.directionOnly ? "arrival.liftArrived" : "arrival."+step.type;
+    const platform=t("plan.platform",{line:route.lift.line,floor:route.from});
+    const fare=route.reader ? t("arrival.reader") : platformGate ? t("arrival.gate") : null;
+    const path=[fare ? platform+" · "+fare : platform,route.via?.floor,
+      route.transfer?.floor && route.transfer.floor+(gate?.floor===route.transfer.floor ? " "+t("rooms.gates") : ""),route.to+" "+destination];
+    return <div className="room-cue" role="status">
+      <div>
+        <strong>{t(instruction,{...step,destination,
+          direction:direction && language==="en" ? englishDirection(direction,route.lift.line) : direction})}</strong>
+        <small>{step.type==="platform" && route.lift.sign && !route.lift.sign.conflict ? t("guide.boardAt",route.lift.sign) :
+          path.filter(Boolean).join(" → ")}</small>
+      </div>
+      {!hideSkip && !walk.end && <button type="button" onClick={()=>walk.seek(walk.last)}>{t("arrival.skip")}</button>}
+    </div>;
+  }
   const title=step.type==="platform" ? t("rooms.walkLift") :
     step.type==="transfer" ? t("rooms.changeLift") :
     step.type==="lift" ? t("rooms.ride",step) : t("rooms.walkRoom");
@@ -143,12 +214,17 @@ export function WalkCue({walk,place}) {
 export function WalkDirection({walk,onChange}) {
   const {t,language}=useLanguage();
   const {choices,preferred}=walk;
-  if (new Set(choices.map(c=>c.id)).size<2) return null;
+  if (!choices.length || (choices[0].path || choices[0].route ? choices.length===1 && (preferred || choices[0].mapOnly) :
+    new Set(choices.map(c=>c.id)).size<2)) return null;
   return <select className="walk-direction" aria-label={t("rooms.platform")}
     value={preferred?.key || ""} onChange={e=>onChange(e.target.value)}>
     <option value="" disabled>{t("rooms.platform")}</option>
     {choices.map(c=><option value={c.key} key={c.key}>
-      {liftLabel(c,c.sign,language,t)}{c.sign && " · "+c.sign.door}{roomRideBlocked(c) && " · "+t("elevator.outage")}
+      {c.side ? t("line.title",{line:c.sideLine})+" · "+t("stationTrip.signDirection",{
+        station:language==="en" ? englishDirection(c.side,c.sideLine) || c.side : c.side}) :
+        c.sign ? liftLabel(c,c.sign,language,t)+(c.sign.conflict ? "" : " · "+c.sign.door) :
+        t("line.title",c)+" · "+t("guide.lift")+" "+c.id}
+      {roomRideBlocked(c) && " · "+t("elevator.outage")}
     </option>)}
   </select>;
 }

@@ -78,6 +78,12 @@ export function waypointsFor(plan,boarding) {
     lift:lifts.find(l=>(l.mapExit || l.exit)===point.exit && [l.lower,l.upper].includes(point.floor)),
     nearby:between.find(p=>p.a===point.exit || p.b===point.exit),
   }));
+  // A drawn street shaft can be a destination even without a numbered exit
+  // or a matching service record. Keep it separate from the numbered rail.
+  if (plan.streetFrom) {
+    const shaft=plan.connections.find(([from,to])=>from===plan.streetFrom && to==="1F");
+    if (shaft) exits.push({id:"exit-street",type:"street",exit:"street",floor:"1F",x:shaft[2],z:shaft[3]});
+  }
   const facilities = plan.rooms.map(([line,floor,x,z])=>({
     id:"room-"+line, type:"room", line, floor,x,z,
     room:rooms.find(r=>r.line===line),
@@ -117,11 +123,12 @@ export function exitFloors(place) {
 }
 
 export function waypointTitle(place,t) {
+  if (place.type==="street") return t("arrival.street");
   if (place.type==="boarding") return t("plan.elevatorByDoor",place);
   if (place.type==="platform") return t("plan.platform",{line:place.line,floor:place.floor});
   if (place.type==="room") return t("metro.room")+" · "+t("line.title",place);
   if (place.type==="between") return t("guide.lift")+" · "+t(place.near ? "diagram.nearPair" : "diagram.between",place);
-  const detail=place.closureOnMap ? "plan.check" : place.lift ? "guide.lift" :
+  const detail=place.closureOnMap ? "plan.check" : place.passage==="direction" ? "plan.direction" : place.lift ? "guide.lift" :
     place.passage ? "plan."+place.passage : place.viaLine ? "plan.otherConcourse" :
     place.drawnLift ? "plan.mapLift" : place.escalator ? "plan.escalator" : null;
   return t("guide.exit",place)+(detail ? " · "+t(detail,place) : "");
@@ -138,6 +145,14 @@ export function visibleLabels(labels,width,height,selected,traveler) {
     const half=Math.max(22,(p.width || 0)/2);
     const offsets=p.type==="reference" ? [[0,0],[0,-48],[-half,0],[half,0],[-half,-48],[half,-48],[0,44],[-half,36],[half,36]] :
       rank(p)>0 ? [[0,0],[0,-45],[-54,0],[54,0],[0,45],[-54,-45],[54,-45]] : [[0,0]];
+    // At the tap step the reader and rider are side by side. On a short
+    // screen, keep the label beside them if the upper controls block it.
+    if (traveler && p.kind==="reader") {
+      const side=p.left<traveler.left ? -1 : 1;
+      const clearance=side*(half+traveler.radius+6);
+      const dy=Math.max(0,78-p.top);
+      offsets.push([traveler.left+clearance-p.left,dy],[traveler.left-clearance-p.left,dy]);
+    }
     for (const [dx,dy] of offsets) {
       const x=p.left+dx, y=p.top+dy;
       if (x<half || y<22 || x>width-half || y>height-22 || (y<78 && (x<117+half || x>width-145-half))) continue;

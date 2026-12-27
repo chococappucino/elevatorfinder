@@ -17,8 +17,8 @@ export function streetLayout(plan,lifts) {
     const ux=dx/length, uz=dz/length;
     const lift=p.drawnLift || lifts.find(l=>{
       if ((l.mapExit || l.exit)===p.exit) return true;
-      const pair=l.upper==="1F" && sharedExits(l.place);
-      return pair && !pair.near && (pair.a===p.exit || pair.b===p.exit);
+      const pair=(l.upper==="1F" || l.lower==="1F") && sharedExits(l.place);
+      return pair && (!pair.near || (plan.id==="oksu" && p.exit==="4")) && (pair.a===p.exit || pair.b===p.exit);
     });
     const side=lift && dy>0 ? Math.sign(ux*(lift.z-p.z)-uz*(lift.x-p.x)) || 1 : 0;
     const apron=[p.hallX-.8*ux,p.hallZ-.8*uz,ux ? 1.6 : 2.8,ux ? 2.8 : 1.6];
@@ -32,11 +32,21 @@ export function streetLayout(plan,lifts) {
   for (const p of entrances) {
     if (p.passage || p.rise) continue; // The uphill campus landing is above the street.
     const {x,z,hallX:a,hallZ:b,dy}=p;
-    const block=[pad(x,z,2.34)];
+    const block=[pad(x,z,2.75)];
     if (dy>0) wells.push([(a+x)/2,(b+z)/2,Math.abs(x-a)||width,Math.abs(z-b)||width]);
     if (dy===0) block.push(pad(a,b,1.65));
     if (dy<0) block.push(pad(a,b,1.72));
     addBlock(block);
+    // Elevated concourses have a sidewalk at the foot of the stairs too.
+    // Only join the corresponding lift, never an adjacent street block.
+    if (dy<0 && p.lift) {
+      const {lift,ux,uz}=p;
+      const side=Math.sign(ux*(lift.z-z)-uz*(lift.x-x)) || 1;
+      const lane=side*2.35;
+      const turn=[x-uz*lane,z+ux*lane];
+      addBlock([pad(lift.x,lift.z,2.4),pad(...turn,1.45)]);
+      addBlock([pad(...turn,1.45),pad(x+ux*3,z+uz*3,1.35)]);
+    }
     if (p.side) {
       // Cut away the camera-facing half of the pavement. Keep a walkable
       // strip on the lift side, with a guard rail along the open stairwell.
@@ -57,7 +67,7 @@ export function streetLayout(plan,lifts) {
   }
   for (const l of lifts) {
     if (l.upper==="1F" || (l.lower==="1F" && !plan.platforms.some(p=>p.floor==="1F")))
-      addBlock([pad(l.x,l.z,1.94)]);
+      addBlock([pad(l.x,l.z,2.4)]);
   }
   return {entrances,pavement,wells};
 }
@@ -78,7 +88,7 @@ function local(box,p) {
 
 function stair(box,p,first=0,last=1) {
   const {y,dy,length}=p;
-  const count=16, tread=length/count, rise=dy/count;
+  const count=p.rise<0 ? 4 : 16, tread=length/count, rise=dy/count;
   const start=Math.round(first*count), end=Math.round(last*count);
   const add=local(box,p);
   for (let i=start;i<end;i++) {
@@ -156,6 +166,11 @@ export function buildEntrance(group,p,closed) {
     add(ink,center,y+1,side,2.2,.082,.14);
     for (const dx of [-1,1]) add(ink,center+dx,y+1.27,side,.144,2.06,.156);
     add(metal,center,y+2.3,side,2.85,.17,.16);
+  }
+  // Leave the top open where the level path passes through the entrance.
+  if (!dy) {
+    for (const dx of [.34,.61]) add(amber,length+dx,y+.021,0,.2,.042,2.12);
+    return;
   }
   add(ink,center,y+2.37,0,2.97,.16,3.16);
   add(glass,center,y+2.47,0,2.76,.09,2.98);

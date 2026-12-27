@@ -23,7 +23,7 @@ Search for a station or a trip between two places, and Elego shows:
 - 🚇 Platform elevator positions by line and travel direction, including train-door labels such as `6-3`
 - ↕️ Elevator operating status and ground-level exit names
 - 🔄 Transfer-station guidance for the arriving and departing lines when a route changes lines
-- 📝 A station-to-station guide with 3D previews for boarding, transfers and arrival. Open the stop list on the 혜화역 → 성수역 example to explore any intermediate station.
+- 📝 A [3D journey guide](docs/journey-guide.md) that follows one traveler from the chosen entrance through trains and mapped transfers to the destination exit.
 - 🍼 A nursing-room search by English or Korean station name, subway line and fare-gate side, with a 3D waypoint for each listing
 - ⭐ Favorite destinations and stations, plus recent station-to-station trips
 
@@ -55,6 +55,12 @@ For the current beta routing rules, official source inventory, reported station 
 
 The app handles gaps in Seoul Metro’s data separately from unrecognized searches and service errors. Live records take precedence over the older installation list. A 3D ride can inherit a newer door when the line, equipment, floor pair and direction agree. If the records cannot be reconciled, confirm the sign at the station. A door position does not prove that every connecting path is step-free.
 
+### Preview the whole journey
+
+Search in **Station to station**, choose your entrance and exit, then select **Preview journey in 3D**. Try **Ttukseom → Seongsu** and choose Exit 4 to see the 3F platform, the 2F fare gates and the street elevator. A transfer or landing that the station maps cannot establish pauses the preview. Open the linked station diagrams and check with station staff before proceeding.
+
+Select the traveler portrait to switch between a person pushing a stroller, a wheelchair user, a traveler with a suitcase and a person walking. Stroller is the default. The choice stays on this device and changes only the figure. The selected route, elevator requirements and service warnings stay the same.
+
 ### Interactive station maps
 
 Open **Station to station** and choose **Show station guide**, or search in **Station elevators**. **Explore in 3D** opens the station model where available. Tap a line, exit or purple nursing-room pin, or choose the waypoint from the list. The list includes markers hidden when labels would overlap. Use the floor selector to see one level at a time. Drag to rotate, pinch to zoom, or use the arrow and +/− keys with the canvas focused.
@@ -65,7 +71,7 @@ The 25 station models cover 37 line platforms and 206 numbered destinations. Tap
 
 **Nursing rooms** searches 86 listings at 80 stations. Tap **3D waypoint** or choose the purple room pin on a station or trip map. The traveler follows the green line, steps inside the elevator, rides up or down, and walks to the purple door. Use the platform selector when available, pause or step through the preview, or tap **Show room** to skip to the entrance. Rotating and zooming keep the walk playing. Reduced-motion mode starts paused.
 
-The app previews the walk from the platform for 84 listings. Twenty use station models and 64 use example layouts based on the listed floors and landmarks. At Wangsimni and Cheonggu the traveler changes elevators. At DDP on Line 5 and Express Bus Terminal on Line 7, the room-floor view offers another listed room at the station. See [how the ten routes were checked](docs/station-room-routes.md) for floor discrepancies and missing connections.
+The app previews the walk from the platform for 83 listings. Twenty use station models and 63 use example layouts based on the listed floors and landmarks. At Wangsimni and Cheonggu the traveler changes elevators. Sinseol-dong Line 2, DDP Line 5 and Express Bus Terminal Line 7 show only the room-floor approach. The Sinseol-dong record points toward the station itself. The other two lack confirmed elevator stops on the room floor. See [how the ten routes were checked](docs/station-room-routes.md) for floor discrepancies and missing connections.
 
 Hyehwa's B1 room symbol remains a separate map-only lead. A matched outage suppresses the affected ride. The diagrams cannot confirm step-free access, live elevator availability or the rider's indoor position. Other stations with recorded elevator floor pairs use the individual ride illustration. The original JPG opens separately, including on phones without WebGL.
 

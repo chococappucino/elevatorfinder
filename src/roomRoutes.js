@@ -1,5 +1,6 @@
+import { arrivalPaths } from "./arrivalPaths.js";
 import { landingDistance, rideMs } from "./liftMotion.js";
-import { servedLevels, stationElevators, tripLift, guideChoices } from "./stationGuides.js";
+import { servedLevels, stationElevators, tripLift, guideChoices, guideStation } from "./stationGuides.js";
 import { planLifts } from "./stationPlans.js";
 
 // These are control points on the cutaways, not measured walking directions.
@@ -8,14 +9,14 @@ import { planLifts } from "./stationPlans.js";
 const front=[0,1], left=[-1,0], right=[1,0];
 const paths={
   seoul:{
-    "4|내부#1":[front,[[-13.5,10.18],[-15.1,10.62],[-17.3,13.56]],[[-21.5,15.5]]],
+    "4|내부#1":[front,[[-13.5,10.18],[-15.1,10.62],[-17.3,13.56]],[[-20.7,14],[-20.7,15.5]]],
   },
   hyehwa:{
     "4|내부#1":[right,[[.5,-4.02],[-6.84,-4.02]],[[-6.84,-3.93],[-5.88,-3.93],[-5.88,0],[2.45,0],[2.45,6.05]]],
     "4|내부#2":[right,[[.5,4.02],[-6.84,4.02]],[[-6.84,3.93],[-5.88,3.93],[-5.88,0],[2.45,0],[2.45,6.05]]],
   },
   seongsu:{
-    "2|내부#1":[left,[[-8.2,4.36],[-6,3.5]],[[1.84,.35],[-5.5,.35],[-10,-3],[-13,-3]]],
+    "2|내부#1":[left,[[-8.2,4.36],[-6,3.5]],[[1.84,0],[-5.5,0],[-10,-3],[-13,-3]]],
     "2|내부#2":[left,[[-8.2,-4.36],[-6,-3.5]],[[-4,-3.5],[-7,-3]]],
   },
   ddp:{
@@ -131,7 +132,7 @@ export function roomEntrance(place) {
   return [place.x-(place.room.viaOffice ? .72 : .58),place.z+1.6];
 }
 
-function serves(lift,level) {
+export function serves(lift,level) {
   // A drawing can show an actual landing omitted in a two-endpoint
   // inventory. Never interpolate one just because a shaft passes a floor.
   if (lift.mapLevels) return lift.mapLevels.includes(level);
@@ -154,6 +155,95 @@ function platformLevel(lift) {
   if (/^\d+F$/.test(lift.lower) && /^\d+F$/.test(lift.upper)) return lift.upper;
 }
 
+// Follow only explicitly paired platforms and exits. A shaft crossing a
+// concourse isn't evidence that its doors open there.
+function arrivalRows(plan,line,previousStation) {
+  return (arrivalPaths[plan.id] || []).filter(r=>(!line || r.line===line) &&
+    (!r.arrivingFrom || !previousStation || r.arrivingFrom===guideStation(previousStation)));
+}
+
+export function arrivalExits(plan,line,previousStation) {
+  return [...new Set(arrivalRows(plan,line,previousStation).map(r=>r.exit))];
+}
+
+export function reportedLifts(plan,facilities=[]) {
+  const {records}=stationElevators(plan.station,facilities);
+  return planLifts(plan).map(l=>{
+    const record=records.find(r=>r.line===l.line && r.id===l.id);
+    // Oksu and Hanam use different floor names in their diagrams. An
+    // outage using those labels must still stop the matching preview.
+    // Cheonggu also lists two intermediate lifts simply as "concourse".
+    // Block an ambiguous preview without assigning either a live status.
+    const possibleOutage=facilities.some(f=>{
+      if (f.operating!==false || String(f.line)!==l.line ||
+        f.location?.replaceAll(" ","")!==l.place.replaceAll(" ","")) return false;
+      const levels=servedLevels(f.section);
+      return levels.join("|")===l.mapLevels?.join("|") ||
+        (levels[0]===record.lower && levels.at(-1)===record.upper);
+    });
+    const {facility}=platformRecord(record,facilities);
+    // Keep the map's direction for finding the right shaft, even when a
+    // report contradicts the door. Suppress only the disputed door cue.
+    const signs=l.signs.map(sign=>{
+      const current=record.signs.find(s=>s.direction===sign.direction);
+      return current?.conflict || current?.door!==sign.door ? {...sign,conflict:true} : sign;
+    });
+    return {...l,signs,facility,possibleOutage:possibleOutage || !!record.possibleOutage};
+  });
+}
+
+export function arrivalLifts(plan,place,facilities=[],line,previousStation) {
+  if (!place?.exit || place.closureOnMap) return [];
+  const rows=arrivalRows(plan,line,previousStation).filter(r=>r.exit===place.exit);
+  if (!rows.length) return [];
+  const mapped=reportedLifts(plan,facilities);
+  function drawn(geometry,rail) {
+    const possibleOutage=facilities.some(f=>String(f.line)===rail && f.operating===false);
+    return {...geometry,station:plan.station,line:rail,id:"map",mapOnly:true,signs:[],possibleOutage};
+  }
+  return rows.flatMap(path=>{
+    const {line,id,via}=path;
+    const from=plan.platforms.find(p=>p.line===line)?.floor;
+    const to="1F";
+    const extra=plan.id==="cheonggu" && line==="5";
+    let car=mapped.find(l=>l.id===id && l.line===(extra ? "6" : line));
+    if (id==="map") {
+      const shaft=plan.connections?.find(([a,b])=>a===from && b===(via || to));
+      if (!shaft) return [];
+      const [lower,upper,x,z]=shaft;
+      car=drawn({lower,upper,x,z},line);
+    }
+    const door=place.lift || place.nearby?.lift;
+    const street=place.drawnLift ? drawn(place.drawnLift,line) :
+      door && mapped.find(l=>l.line===door.line && l.id===door.id);
+    const middle=extra && mapped.find(l=>l.line==="6" && l.id==="3");
+    if (!car || !serves(car,from) || !serves(car,extra ? "B3" : via || to)) return [];
+    if (extra && (!middle || !serves(middle,"B3") || !serves(middle,via))) return [];
+    if (via && !plan.exitApproachOnly && (!street || !serves(street,via) || !serves(street,to))) return [];
+    return [{...car,equipmentLine:car.line,line,from,to,path,
+      middle:middle || undefined,transfer:via && street ? {floor:via,lift:street} : undefined}];
+  });
+}
+
+export function arrivalRoute(plan,place,lift) {
+  const path=lift?.path;
+  if (!path || path.exit!==place?.exit || place.closureOnMap || roomRideBlocked(lift) ||
+      !arrivalPaths[plan.id]?.includes(path)) return;
+  const {from,to,middle}=lift;
+  const angle=i=>[0,Math.PI/2,-Math.PI,-Math.PI/2][i];
+  const gate=path.gate && {x:path.gate[0],z:path.gate[1],floor:path.gateFloor || path.via};
+  // These readers are for leaving the station. A ride to another line or
+  // to a room inside the paid area must not prompt an exit tap.
+  const reader=plan.exitReaders?.[path.line+"|"+path.id];
+  const transfer=lift.transfer && {...lift.transfer,angle:angle(path.door),points:path.walk,gate};
+  const via=middle && {floor:"B3",lift:middle,angle:0,
+    points:[path.platform.at(-1),[2.65,2.4],path.walk[0]]};
+  return {plan,from,to,lift,exit:path.exit,directionOnly:place.passage==="direction",angle:angle(path.face),gate,reader,via,transfer,
+    descending:plan.floors.indexOf(from)>plan.floors.indexOf(to),
+    platform:path.platform,approach:transfer || !path.walk ? path.street : path.walk};
+}
+
+
 export function roomLifts(plan,place,facilities=[]) {
   if (!place?.room || place.room.station!==plan.station || place.room.floor!==place.floor ||
     place.room.line!==place.line) return [];
@@ -163,7 +253,7 @@ export function roomLifts(plan,place,facilities=[]) {
   const lifts=plan.landmarkOnly ? records.map(r=>platformRecord(r,facilities)) : planLifts(plan).map(p=>{
     const record=records.find(r=>r.line===p.line && r.id===p.id);
     const {facility}=platformRecord(record,facilities);
-    return {...p,signs:record.signs,facility};
+    return {...p,signs:record.signs,facility,possibleOutage:record.possibleOutage};
   });
   // The drawings show a door, but do not match it to an equipment number.
   // Avoid assigning a sign or service status to either of these shafts.
@@ -240,8 +330,7 @@ function lastTurns(plan,line,door) {
 }
 
 export function roomRideBlocked(lift) {
-  return !!(lift?.possibleOutage || lift?.facility?.operating===false ||
-    lift?.transfer?.lift.facility?.operating===false);
+  return [lift,lift?.middle,lift?.transfer?.lift].some(car=>car?.possibleOutage || car?.facility?.operating===false);
 }
 
 export function roomRoute(plan,place,choice) {
@@ -286,12 +375,13 @@ export function roomTimeline(route) {
     duration+=ms;
   }
   if (route.lift) {
-    segment("platform",route.from,3900);
-    const via=route.transfer?.floor;
+    segment("platform",route.from,route.board ? walkTime(route.platform) : 3900);
+    if (route.reader) segment("tap",route.from,2800);
+    const via=route.via?.floor || route.transfer?.floor;
     segment("lift",route.from,rideMs,via || route.to);
-    if (via) {
-      segment("transfer",via,walkTime(route.transfer.points));
-      segment("lift",via,rideMs,route.to);
+    for (const change of [route.via,route.transfer].filter(Boolean)) {
+      segment("transfer",change.floor,walkTime(change.points));
+      segment("lift",change.floor,rideMs,change===route.via ? route.transfer.floor : route.to);
     }
   }
   function walkTime(points) {

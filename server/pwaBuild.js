@@ -11,6 +11,10 @@ const publicShell = [
   "icons/icon-512.png",
   "icons/icon-maskable-512.png",
   "icons/apple-touch-icon.png",
+  "travelers/stroller.webp",
+  "travelers/wheelchair.webp",
+  "travelers/suitcase.webp",
+  "travelers/walking.webp",
 ];
 
 export function appShell() {

@@ -259,9 +259,9 @@ function markerTexture(kind) {
 }
 
 // A small traveler facing local +Z. Pose the limbs by distance, so pausing or
-// rotating the camera never advances the gait. Batch all pieces in one draw.
+// rotating the camera never advances the gait.
 function buildRider(scene) {
-  const {rider,step}=createTraveler(scene);
+  const {rider,step,rolling}=createTraveler(scene);
   const direction = new T.Vector3();
   return function place(visible, curve, progress, side, cabin, motion) {
     rider.visible = visible;
@@ -271,7 +271,7 @@ function buildRider(scene) {
     const parent = curve ? scene : cabin;
     if (rider.parent !== parent) parent.add(rider);
     const stride = curve ? Math.sin(progress * Math.PI * 10) : motion.stride;
-    const footY = .045 + .025*stride*stride;
+    const footY = .045 + (rolling ? 0 : .025*stride*stride);
     if (curve) {
       curve.getPointAt(progress, rider.position);
       curve.getTangentAt(progress, direction);
@@ -283,7 +283,7 @@ function buildRider(scene) {
       rider.rotation.y = Math.PI*(motion.turn-1);
       rider.position.set(0,footY,motion.distance);
     }
-    step(stride);
+    step(stride,curve ? curve.getLength()*progress : motion.distance);
     return rider;
   };
 }

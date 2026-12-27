@@ -9,10 +9,12 @@ test("an offline shared link includes app.html and static imports but leaves the
   const dir = await mkdtemp(join(tmpdir(), "naeriljari-shell-"));
   t.after(() => rm(dir, { recursive: true, force: true }));
   await mkdir(join(dir, "icons"));
+  await mkdir(join(dir, "travelers"));
   await mkdir(join(dir, "assets"));
   const files = [
     "index.html", "manifest.webmanifest", "icons/icon-192.png", "icons/icon-512.png",
     "icons/icon-maskable-512.png", "icons/apple-touch-icon.png",
+    "travelers/stroller.webp", "travelers/wheelchair.webp", "travelers/suitcase.webp", "travelers/walking.webp",
     "assets/app.js", "assets/react.js", "assets/demo.css",
   ];
   await Promise.all(files.map(file => writeFile(join(dir, file), file)));

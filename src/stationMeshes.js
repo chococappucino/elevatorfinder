@@ -1,5 +1,6 @@
 import * as T from "three";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
+import { chosenTraveler, travelerType } from "./travelerChoice.js";
 
 import { Line2 } from "three/addons/lines/Line2.js";
 import { LineMaterial } from "three/addons/lines/LineMaterial.js";
@@ -29,78 +30,177 @@ export function blocks(parent, geometry, build) {
   return mesh;
 }
 
-// The parent and stroller travel as one object through the station and lift.
-// Keep both inside the cabin footprint, with the stroller facing local +Z.
-export function createTraveler(scene) {
-  const navy = 0x17364a, coat = 0xe76c45, skin = 0xffc18e;
-  const stroller = 0x087964, canopy = 0xffd978, wheel = 0x263d43;
-  const rider = new T.Group();
+// One local frame for every traveler. The cabin, platform and train use
+// the same ground origin and +Z is always the direction of travel.
+export function createTraveler(scene, selection = chosenTraveler()) {
+  const type = travelerType(selection);
+  const stroller = type === "stroller", seated = type === "wheelchair", luggage = type === "suitcase";
+  const navy=0x17364a, tyre=0x233342, teal=0x00876f, gold=0xffca55, ivory=0xfff7e6;
+  const coat=seated ? 0x138a80 : luggage ? 0x506ebc : stroller ? 0xe96a3a : 0xce4e42;
+  const skin=seated ? 0xc88458 : luggage ? 0xdf9b66 : 0xffc291;
+  const rider=new T.Group();
+  rider.name="preview";
+  rider.userData.traveler=type;
   scene.add(rider);
-  const limbs = [];
-  const figure = blocks(rider, new RoundedBoxGeometry(1,1,1,2,.18), box => {
-    let count = 0;
-    function part(...args) {
-      box(...args);
-      return count++;
+
+  const x=luggage ? -.16 : 0, z=stroller ? -.405 : seated ? -.09 : .04;
+  const animated=[], angled=[], wheels=[];
+  // Keep the assembly compact while leaving enough space to see the hands
+  // on the push bar, the chair rims and the telescoping suitcase handle.
+  const body=blocks(rider,new RoundedBoxGeometry(1,1,1,2,.19),add=>{
+    let count=0;
+    function box(...args) { add(...args); return count++; }
+    function beam(color,x,y1,z1,y2,z2,width,depth=width) {
+      const index=box(color,x,(y1+y2)/2,(z1+z2)/2,width,Math.hypot(y2-y1,z2-z1),depth);
+      angled.push({index,angle:Math.atan2(z2-z1,y2-y1)});
+      return index;
     }
-    // The face is visible from the usual elevated camera angle.
-    part(navy, 0,1.46,-.38, .46,.49,.43);
-    part(skin, 0,1.43,-.12, .39,.39,.34);
-    part(navy, 0,1.67,-.29, .48,.16,.43);
-    part(coat, 0,.91,-.34, .48,.67,.38);
-    part(0xffe9a0, 0,.98,-.135, .32,.12,.045);
-    for (const s of [-1,1]) {
-      part(navy, s*.11,1.45,.065, .045,.06,.018);
-      const leg = part(navy, s*.13,.36,-.34, .18,.57,.23);
-      part(0xffffff, s*.13,.08,-.28, .21,.12,.32);
-      const arm = part(coat, s*.3,.98,0, .15,.18,.62);
-      part(skin, s*.3,.91,.31, .13,.11,.13);
-      limbs.push({leg,arm,s});
+    function joint(parts,y,z,amount) { animated.push({parts,y,z,amount}); }
+    const drop=seated ? .23 : 0;
+    box(coat,x,.91-drop,z,.49,.66,.37);
+    box(ivory,x,1.18-drop,z+.13,.39,.12,.12);
+    box(navy,x,1.475-drop,z-.045,.53,.52,.48);
+    box(skin,x,1.445-drop,z+.103,.45,.41,.326);
+    box(navy,x,1.625-drop,z+.19,.47,.095,.17);
+    if (!stroller) {
+      box(luggage ? navy : gold,x,1.704-drop,z,.56,.165,.55);
+      box(luggage ? navy : gold,x,1.65-drop,z+.255,.53,.06,.285);
+    } else {
+      box(navy,x,1.735,z-.138,.27,.23,.26);
+      box(gold,x,1.671,z-.145,.29,.066,.26);
     }
-    // Open handle, frame, basket and sun hood make the stroller readable.
-    for (const s of [-1,1]) {
-      part(wheel, s*.37,.37,.56, .055,.69,.055);
-      part(wheel, s*.35,.64,.35, .055,.54,.055);
-      part(stroller, s*.33,.47,.85, .065,.45,.065);
-      part(wheel, s*.32,.24,.93, .055,.3,.055);
+    for (const side of [-1,1]) {
+      box(navy,x+.111*side,1.46-drop,z+.269,.046,.063,.021);
+      box(skin,x+.244*side,1.434-drop,z,.068,.116,.082);
+      const a=x+.30*side,b=x+.126*side;
+      if (seated) {
+        box(navy,b,.505,.187,.2,.20,.55);
+        beam(navy,b,.50,.414,.17,.493,.184,.175);
+        box(ivory,b,.155,.546,.195,.13,.277);
+        const arm=beam(coat,a,.89,z,.74,-.229,.136);
+        const sleeve=beam(coat,a,.74,-.229,.64,.035,.13);
+        const hand=box(skin,side*.35,.642,.054,.116,.116,.125);
+        joint([arm,sleeve,hand],.89,z,.42);
+        continue;
+      }
+      const leg=box(navy,b,.375,z,.174,.588,.217);
+      const shoe=box(ivory,b,.089,z+.044,.207,.14,.307);
+      joint([leg,shoe],.61,z,.38*side);
+      if (stroller) {
+        beam(coat,a,1.095,z,.911,z+.198,.149);
+        beam(coat,a,.911,z+.198,.918,.035,.144);
+        box(skin,a,.919,.038,.129,.136,.133);
+      } else {
+        const fixed=luggage && side===1,handZ=fixed ? -.128 : z+.04;
+        const arm=beam(coat,a,1.12,z,fixed ? .82 : .729,handZ,.158,.19);
+        const hand=box(skin,fixed ? .242 : a,fixed ? .818 : .677,handZ,.145,.139,.146);
+        if (!fixed) joint([arm,hand],1.1,z,-side*.46);
+      }
     }
-    part(wheel, 0,.88,.31, .72,.065,.065);
-    part(stroller, 0,.54,.76, .72,.32,.68);
-    part(canopy, 0,.83,.68, .79,.12,.56);
-    part(canopy, 0,.68,1.01, .79,.3,.12);
-    part(navy, 0,.24,.68, .65,.12,.58);
+    if (stroller) {
+      // Four wheel contacts, crossed frame braces and a folded canopy.
+      for (const side of [-1,1]) {
+        beam(tyre,side*.287,.911,.038,.145,.635,.051);
+        beam(teal,side*.262,.15,.175,.658,.501,.068);
+        beam(teal,side*.285,.428,.31,.683,.526,.058);
+        box(tyre,side*.285,.58,.553,.052,.076,.44);
+        box(gold,side*.272,.733,.285,.058,.254,.244);
+        wheels.push([side*.335,.166,.166],[side*.315,.643,.118]);
+      }
+      box(tyre,0,.913,.035,.68,.071,.075);
+      box(navy,0,.226,.395,.572,.121,.5);
+      box(teal,0,.438,.461,.593,.235,.53);
+      box(tyre,0,.262,.718,.403,.062,.118);
+      box(teal,0,.633,.294,.548,.44,.13);
+      box(ivory,0,.599,.55,.452,.195,.282);
+      beam(gold,0,.631,.196,.925,.312,.644,.106);
+      beam(gold,0,.925,.285,.92,.60,.654,.128);
+      beam(gold,0,.925,.578,.833,.711,.643,.081);
+      box(tyre,0,.596,.741,.598,.067,.069);
+    } else if (seated) {
+      box(navy,0,.42,.005,.613,.124,.665);
+      box(navy,0,.669,-.313,.604,.561,.112);
+      box(tyre,0,.08,.539,.472,.048,.324);
+      for (const side of [-1,1]) {
+        beam(teal,side*.26,.371,-.104,.112,.488,.062);
+        box(teal,side*.25,.728,-.337,.061,.776,.067);
+        box(tyre,side*.25,1.11,-.394,.082,.074,.188);
+        wheels.push([side*.366,-.109,.365],[side*.262,.428,.104]);
+      }
+    } else if (luggage) {
+      box(gold,.35,.335,-.114,.314,.52,.41);
+      for (const side of [-1,1]) {
+        box(navy,.31,.685,-.128+side*.084,.031,.253,.035);
+        box(0xdb781e,.51,.33,-.114+side*.084,.022,.395,.023);
+        wheels.push([.409,-.114+side*.119,.056]);
+      }
+      box(navy,.28,.811,-.128,.133,.059,.246);
+      box(0xdb781e,.35,.448,.093,.239,.058,.02);
+    } else {
+      box(teal,0,.892,-.204,.422,.521,.232);
+      box(gold,0,.878,-.334,.319,.214,.055);
+    }
   });
-  rider.name = "preview";
-  figure.frustumCulled = false;
-  const wheels = new T.Group();
-  const tyre = new T.CylinderGeometry(.18,.18,.075,12);
-  const tyreMaterial = new T.MeshLambertMaterial({color:wheel});
-  for (const z of [.5,.86]) for (const x of [-.39,.39]) {
-    const disc = new T.Mesh(tyre,tyreMaterial);
-    disc.rotation.z = Math.PI/2;
-    disc.position.set(x,.18,z);
-    wheels.add(disc);
+
+  const pose=new T.Matrix4(), pivot=new T.Matrix4(), scale=new T.Vector3(), center=new T.Vector3();
+  for (const {index,angle} of angled) {
+    body.getMatrixAt(index,pose);
+    scale.setFromMatrixScale(pose);
+    center.setFromMatrixPosition(pose);
+    body.setMatrixAt(index,pose.makeRotationX(angle).scale(scale).setPosition(center));
   }
-  rider.add(wheels);
-  const rest = Array.from({length:figure.count}, (_, i) => {
-    const matrix = new T.Matrix4();
-    figure.getMatrixAt(i,matrix);
-    return matrix;
-  });
-  const pose = new T.Matrix4(), pivot = new T.Matrix4();
-  function swing(index, y, angle) {
-    pose.makeRotationX(angle).multiply(pivot.makeTranslation(0,-y,0));
-    pose.premultiply(pivot.makeTranslation(0,y,0));
-    for (const i of [index,index+1]) figure.setMatrixAt(i, pivot.multiplyMatrices(pose,rest[i]));
+  // Always animate from the rest pose. Scrubbing backwards must give exactly
+  // the same stance as playing forwards, including the hand rims of the chair.
+  const moving=animated.flatMap(({parts,y,z,amount})=>parts.map(index=>{
+    const rest=new T.Matrix4();
+    body.getMatrixAt(index,rest);
+    return {index,rest,y,z,amount};
+  }));
+  body.frustumCulled=false;
+  if (wheels.length) {
+    const round=new T.CylinderGeometry(1,1,1,24).rotateZ(Math.PI/2);
+    const tyres=blocks(rider,round,add=>{
+      for (const [x,z,r] of wheels) {
+        const big=r>.3;
+        const width=big ? .071 : .082;
+        if (!big) add(tyre,x,r,z,width,r,r);
+        const hub=r*(big ? .16 : .49);
+        add(big ? teal : ivory,x,r,z,width+.012,hub,hub);
+        add(navy,x,r,z,width+.022,r*.09,r*.09);
+      }
+    });
+    tyres.name="wheels";
   }
-  function step(stride) {
-    for (const {leg,arm,s} of limbs) {
-      swing(leg,.48,s*stride*.55);
-      swing(arm,.835,-s*stride*.54);
+  let spokes;
+  if (seated) {
+    function rims(color,radius,thickness,x) {
+      blocks(rider,new T.TorusGeometry(radius,thickness,8,40).rotateY(Math.PI/2),add=>{
+        for (const side of [-1,1]) add(color,side*x,.365,-.109,1,1,1);
+      });
     }
-    figure.instanceMatrix.needsUpdate = true;
+    rims(tyre,.339,.026,.366);
+    rims(0xc4d9dd,.288,.014,.399);
+    spokes=new T.Group();
+    spokes.position.set(0,.365,-.109);
+    rider.add(spokes);
+    const bars=blocks(spokes,new T.BoxGeometry(),add=>{
+      for (const side of [-1,1]) for (let i=0;i<6;i++) add(0x7398a8,side*.366,0,0,.024,.66,.013);
+    });
+    for (let i=0;i<bars.count;i++) {
+      bars.getMatrixAt(i,pose);
+      bars.setMatrixAt(i,pose.premultiply(pivot.makeRotationX(i*Math.PI/6)));
+    }
   }
-  return {rider,step};
+  function step(stride,distance=0) {
+    for (const {index,rest,y,z,amount} of moving) {
+      pose.makeRotationX(amount*stride).multiply(pivot.makeTranslation(0,-y,-z));
+      pose.premultiply(pivot.makeTranslation(0,y,z));
+      body.setMatrixAt(index,pose.multiply(rest));
+    }
+    body.instanceMatrix.needsUpdate=true;
+    if (spokes) spokes.rotation.x=distance/.365;
+  }
+  return {rider,step,rolling:wheels.length>0};
 }
 
 const ink = 0x254953, teal = 0x08755e, glass = 0x85dbbd;

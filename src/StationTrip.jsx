@@ -7,7 +7,7 @@ import { waypointsFor } from "./stationWaypoints.js";
 import StationMap from "./StationMap.jsx";
 import { PlatformLocations } from "./StationGuidance.jsx";
 import HyehwaBriefing from "./HyehwaBriefing.jsx";
-import { Fragment, useEffect, useRef, useState } from "react";
+import { Fragment, lazy, Suspense, useEffect, useRef, useState } from "react";
 import {
   findElevatorMovement,
   findPlace,
@@ -38,6 +38,14 @@ const INITIAL_TO = { name: "성수", englishName: "Seongsu" };
 const UNAVAILABLE = { status: "unavailable", facilities: [], paths: [] };
 const SAVED_PAIRS_KEY = "naeriljari-station-pairs-v1";
 const MAX_SAVED_PAIRS = 12;
+
+// Keep the standard station guide usable when an optional chunk fails.
+const JourneyGuide = lazy(() => import("./JourneyGuide.jsx").catch(() => ({
+  default: function JourneyUnavailable() {
+    const { t } = useLanguage();
+    return <p role="status">{t("plan.failed")}</p>;
+  },
+})));
 const HANGUL_REGEX = /\p{Script=Hangul}/u;
 
 function isEnglishStationName(value) {
@@ -324,9 +332,10 @@ function TransferGuide({ transfer, elevatorData, movement }) {
   );
 }
 
-export function TripGuide({ trip, onRoute, busy }) {
+export function TripGuide({ trip, onRoute, busy, online = true }) {
   const { language, t } = useLanguage();
-  const { route, elevatorData, groundData, transferData, from, to } = trip;
+  const { route, transferData, from, to } = trip;
+  const [{ elevatorData, groundData }, setReports] = useState(trip);
   const legs = Array.isArray(route?.legs) ? route.legs : [];
   const rail = legs.filter((leg) => leg.mode === "SUBWAY");
   if (!rail.length) {
@@ -372,7 +381,7 @@ export function TripGuide({ trip, onRoute, busy }) {
       {trip.options?.length > 1 && (
         <label className="trip-options">
           <span>{t("stationTrip.chooseRoute")}</span>
-          <select disabled={busy} value={trip.options.indexOf(route)}
+          <select disabled={busy || !online} value={trip.options.indexOf(route)}
             onChange={event => onRoute(trip.options[Number(event.target.value)])}>
             {trip.options.map((option, index) => {
               const lines = option.legs.filter(leg => leg.mode === "SUBWAY")
@@ -384,8 +393,12 @@ export function TripGuide({ trip, onRoute, busy }) {
           </select>
         </label>
       )}
-      <p className="trip-summary">{t("stationTrip.summary", { transfers: transfers.length }, transfers.length)} · {coverage}</p>
+      <p className="trip-summary">{t("stationTrip.summary", { transfers: transfers.length }, transfers.length)}{online && " · " + coverage}</p>
       {busy && <p role="status">{t("stationTrip.searching")}</p>}
+      <Suspense fallback={<p role="status">{t("guide.loading")}</p>}>
+        <JourneyGuide trip={trip} online={online} busy={busy} onReports={setReports} />
+      </Suspense>
+      {online && <>
       <ol className="trip-guide-list">
         <li className="trip-step">
           <span className="trip-step-type">{t("stationTrip.start")}</span>
@@ -457,6 +470,7 @@ export function TripGuide({ trip, onRoute, busy }) {
         </a>
       </p>
       <p className="trip-safety">{t("stationTrip.safety")}</p>
+      </>}
     </section>
   );
 }
@@ -498,7 +512,7 @@ export default function StationTrip({ online }) {
     requestRef.current?.abort();
     requestRef.current = null;
     setBusy(false);
-    setTrip(null);
+    // Keep an open preview in memory through a tunnel. Hide the live cards.
     setError("");
   }, [online]);
 
@@ -604,7 +618,7 @@ export default function StationTrip({ online }) {
     }
   }
 
-  if (trip && online) {
+  if (trip) {
     return (
       <section className="station-trip station-trip-page" aria-label={t("stationTrip.tab")}>
         <button
@@ -618,7 +632,7 @@ export default function StationTrip({ online }) {
         >
           {t("stationTrip.back")}
         </button>
-        <TripGuide key={trip.options.indexOf(trip.route)} trip={trip} onRoute={changeRoute} busy={busy} />
+        <TripGuide key={trip.options.indexOf(trip.route)} trip={trip} onRoute={changeRoute} busy={busy} online={online} />
       </section>
     );
   }

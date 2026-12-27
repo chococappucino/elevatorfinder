@@ -93,7 +93,8 @@ describe("rider-facing instructions", () => {
     expect(transfer).not.toHaveTextContent("3-2");
     const secondRide = container.querySelector(".trip-guide-list > li:nth-child(4)");
     expect(secondRide.querySelector(".trip-boarding-position")).toHaveTextContent("Seongsu Station");
-    expect(secondRide.querySelector(".trip-boarding-position")).toHaveTextContent("Elevator door records conflict");
+    expect(secondRide.querySelector(".trip-boarding-position")).toHaveTextContent("4-4");
+    expect(secondRide.querySelector(".trip-boarding-position")).not.toHaveTextContent("7-1");
     expect(arrival.querySelector(".trip-platform")).toBeNull();
     const model = within(arrival).getByRole("button", { name: /Arrival platform → street elevator/ });
     expect(model).toBeVisible();

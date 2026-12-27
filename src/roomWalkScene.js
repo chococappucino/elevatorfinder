@@ -55,6 +55,8 @@ export function foregroundTrains(model,route) {
   const points=[...route.platform,[route.lift.x,route.lift.z]];
   for (const mesh of model.children) {
     const [floor,,kind]=mesh.userData.floors;
+    // Keep the boarding walk visible from either side of an island.
+    if (kind==="train" && route.board && floor===route.to) cutaway.add(mesh);
     if (floor!==route.from || kind!=="train") continue;
     for (const [x,z] of points) {
       ray.origin.set(x,y+.04,z);
@@ -69,9 +71,9 @@ export function foregroundTrains(model,route) {
 }
 
 export function buildRoomWalk(parent,route,place) {
-  const {plan,from,to,angle=0,descending}=route;
+  const {plan,from,to,angle=0}=route;
   const y=f=>floorHeight(plan,f);
-  const {rider,step}=createTraveler(parent);
+  const {rider,step,rolling}=createTraveler(parent);
   const shadow=new T.Mesh(new T.CircleGeometry(.38,24),
     new T.MeshBasicMaterial({color:0x385454,transparent:true,opacity:.35,depthWrite:false}));
   shadow.rotation.x=-Math.PI/2;
@@ -102,8 +104,10 @@ export function buildRoomWalk(parent,route,place) {
     }
     return {lift,car,rotation,start,end,set};
   }
-  const first=route.lift && flight(route.lift,from,transfer?.floor || to,angle);
-  const second=transfer && flight(transfer.lift,transfer.floor,to,transfer.angle);
+  const links=[route.via,transfer].filter(Boolean);
+  const flights=route.lift ? [{lift:route.lift,floor:from,angle},...links].map((leg,i)=>
+    flight(leg.lift,leg.floor,links[i]?.floor || to,leg.angle)) : [];
+  const [first,second]=flights;
   function trail(points,floor,entry,exit) {
     const path=walkingPath(points,y(floor)+.082);
     const line=path.line.slice();
@@ -117,45 +121,67 @@ export function buildRoomWalk(parent,route,place) {
     return {...path,group};
   }
   const platform=first && trail(route.platform,from,null,first);
-  const change=transfer && trail(transfer.points,transfer.floor,first,second);
-  const approach=trail(route.approach,to,second || first);
+  const changes=links.map((l,i)=>trail(l.points,l.floor,flights[i],flights[i+1]));
+  const change=changes[0];
+  const approach=trail(route.approach,to,flights.at(-1));
+  const trails=[platform,...changes,approach].filter(Boolean);
 
   const position=new T.Vector3(),direction=new T.Vector3(), ahead=new T.Vector3();
-  const room=new T.Vector3(place.x,y(to)+1,place.z);
+  const [cx,cz]=route.exit || route.board ? route.approach.at(-1) : [place.x,place.z];
+  // Look back toward the canopy from the open sidewalk. The station's
+  // overview angle can put the entire roof between camera and passenger.
+  const finishAngle=route.board ? platformAngle(flights.at(-1).rotation) :
+    route.exit ? Math.atan2(cx-place.x,cz-place.z)+.4 : plan.angle;
+  const room=new T.Vector3(cx,y(to)+1,cz);
   const center=new T.Vector3();
+  const landingLook=3.6;
+  function follow(path,distance,look,weight=1) {
+    path.at(distance+look,ahead);
+    ahead.y=position.y;
+    center.copy(position).lerp(ahead,.62*weight);
+  }
   function pose({type,progress,floor:level}) {
-    const t=type==="arrived" ? 1 : progress;
-    const boarding=type==="platform", riding=type==="lift", connecting=type==="transfer";
+    // Hold the traveler at the platform sill while the exit reader is shown.
+    const tapping=type==="tap";
+    const t=type==="arrived" || tapping ? 1 : progress;
+    const boarding=type==="platform" || tapping, riding=type==="lift", connecting=type==="transfer";
     const final=type==="approach" || type==="arrived";
-    const lastRide=!!second && riding && level===transfer.floor;
-    const active=lastRide ? second : first;
-    const firstRide=riding && !lastRide;
-    const close=smoothstep(t,0,.2);
-    const leavingFirst=connecting || (!second && final);
-    const a=first?.set(boarding ? 0 : firstRide ? t : 1,
-      !second || boarding || firstRide || connecting || (lastRide && t<.38),
-      leavingFirst ? close : lastRide ? 1 : 0);
-    const b=second?.set(lastRide ? t : final ? 1 : 0,
-      (firstRide && t>=.66) || connecting || lastRide || final,final ? close : 0);
-    const motion=lastRide ? b : a;
-    if (platform) platform.group.visible=boarding || (firstRide && t<.29);
-    if (change) change.group.visible=connecting || (firstRide && t>=.74) || (lastRide && t<.29);
-    approach.group.visible=final || (riding && (!second || lastRide) && t>=.74);
+    const index=boarding ? 0 : final ? flights.length :
+      riding ? flights.findIndex(f=>f.start===(level || from)) : links.findIndex(l=>l.floor===level)+1;
+    const active=flights[index],previous=flights[index-1];
+    const descending=riding && y(active.start)>y(active.end);
+    const lastRide=riding && index===flights.length-1;
+    let motion;
+    for (const [i,car] of flights.entries()) {
+      const here=i===index,leaving=i===index-1;
+      const visible=here || (leaving && (!riding || t<.38)) || (riding && i===index+1 && t>=.66);
+      const state=car.set(here && riding ? t : i<index ? 1 : 0,visible,
+        leaving ? riding ? 1 : smoothstep(t,0,.2) : 0);
+      if (here) motion=state;
+    }
+    for (const [i,path] of trails.entries()) {
+      path.group.visible=i===index && (!riding || t<.29) || riding && i===index+1 && t>=.74;
+    }
+
     const container=riding ? active.lift.cabin : parent;
     if (rider.parent!==container) container.add(rider);
     rider.scale.setScalar(riding ? 1 : cabinScale);
-    let stride,arrival=0;
+    let stride,distance,arrival=0;
     if (riding) {
       // Boarding, turning, riding and alighting are all cabin-local, even
       // when the platform is the top floor or the doors face sideways.
       stride=motion.stride;
-      rider.position.set(0,.05+.025*stride*stride,motion.distance);
+      distance=motion.distance;
+      rider.position.set(0,.05+(rolling ? 0 : .025*stride*stride),distance);
       rider.rotation.y=Math.PI*(motion.turn-1);
       rider.getWorldPosition(position);
-      center.copy(position);
+      // Ease into the gate walk as the doors open. Seeking to the start of
+      // the walk should show the same framing as playing through the ride.
+      if (links[index]?.gate && t>.76) follow(changes[index],0,landingLook,smoothstep(t,.76,1));
+      else center.copy(position);
     } else {
-      const path=boarding ? platform : connecting ? change : approach;
-      const distance=path.length*walkFraction(t);
+      const path=trails[index];
+      distance=path.length*walkFraction(t);
       path.at(distance,position);
       position.y-=.042;
       path.at(distance+.18,ahead);
@@ -164,24 +190,26 @@ export function buildRoomWalk(parent,route,place) {
       let yaw=Math.atan2(direction.x,direction.z);
       if (boarding) yaw=turn(yaw,angle-Math.PI,smoothstep(t,.86,1));
       else if (connecting) {
-        yaw=turn(angle,yaw,smoothstep(t,0,.12));
-        yaw=turn(yaw,second.rotation-Math.PI,smoothstep(t,.86,1));
+        yaw=turn(previous.rotation,yaw,smoothstep(t,0,.12));
+        yaw=turn(yaw,active.rotation-Math.PI,smoothstep(t,.86,1));
       } else {
-        if (first) yaw=turn((second || first).rotation,yaw,smoothstep(t,0,.12));
+        if (first) yaw=turn(previous.rotation,yaw,smoothstep(t,0,.12));
         arrival=smoothstep(t,.78,1);
-        yaw=turn(yaw,plan.angle*.7,arrival);
+        yaw=turn(yaw,route.exit || route.board ? finishAngle : plan.angle*.7,arrival);
       }
       stride=Math.sin(walkFraction(t)*Math.PI*2*clamp(Math.round(path.length/.96),4,19));
+      if (tapping) {
+        const faceReader=Math.atan2(route.reader.x-position.x,route.reader.z-position.z);
+        yaw=turn(yaw,faceReader,smoothstep(progress,0,.3)*(1-smoothstep(progress,.7,1)));
+      }
       rider.rotation.y=yaw;
       rider.position.copy(position);
-      rider.position.y+=.02*stride*stride;
+      if (!rolling) rider.position.y+=.02*stride*stride;
       // Look ahead on the path while keeping the traveler in the center third.
-      const look=boarding ? 3.6 : 2.3*smoothstep(t,0,.24);
-      path.at(distance+look,ahead);
-      ahead.y=position.y;
-      center.copy(position).lerp(ahead,.62);
+      const gateWalk=connecting && links[index-1].gate;
+      follow(path,distance,boarding ? landingLook : lerp(gateWalk ? landingLook : 0,2.3,smoothstep(t,0,.24)));
     }
-    step(stride);
+    step(stride,distance/rider.scale.x);
     shadow.visible=!riding || motion.distance>1.2;
     shadow.position.copy(position);
     shadow.position.y-=.022;
@@ -190,25 +218,33 @@ export function buildRoomWalk(parent,route,place) {
 
     const platformDeck=boarding || (riding && (descending ? t<.38 : t<.66));
     const floor=riding ? (platformDeck ? active.start : active.end) :
-      boarding ? from : connecting ? transfer.floor : to;
+      boarding ? from : connecting ? level : to;
     const focus=riding ? smoothstep(t,0,.3)*(1-smoothstep(t,.69,1)) : 0;
     const hall=plan.id==="seoul" ? .18 : plan.id==="jamsil" ? .35 :
       plan.id==="seongsu" ? -.36 : plan.approachAngle ?? plan.angle;
     const facing=platformAngle(active?.rotation ?? angle);
-    const transferView=transfer ? platformAngle(angle) : hall;
+    const transferView=platformAngle((connecting ? previous : active)?.rotation ?? angle);
     // Each leg starts with the previous leg's heading, even after a seek.
     let yaw;
-    if (boarding) yaw=facing;
-    else if (connecting) yaw=turn(transferView,platformAngle(second.rotation),smoothstep(t,.2,1));
+    if (boarding && route.board && route.exit) {
+      const [x,z]=route.platform[0];
+      const start=Math.atan2(x-place.x,z-place.z)+.4;
+      yaw=turn(turn(start,hall,smoothstep(t,.14,.92)),facing,smoothstep(t,.8,1));
+    } else if (boarding) yaw=facing;
+    else if (connecting) yaw=turn(transferView,platformAngle(active.rotation),smoothstep(t,.2,1));
     else if (riding) yaw=turn(turn(facing,active.rotation-.16,smoothstep(t,0,.3)),
       lastRide ? hall : transferView,smoothstep(t,.44,.82));
-    else yaw=turn(hall,plan.angle,smoothstep(t,.85,1));
+    else yaw=turn(hall,finishAngle,route.exit || route.board ? smoothstep(t,.08,.86) : smoothstep(t,.85,1));
     const overhead=final && plan.approachPitch ? lerp(.82,plan.approachPitch,smoothstep(t,0,.18)) : .82;
-    const pitch=riding ? lerp(.82,.25,smoothstep(t,.04,.32)*(1-smoothstep(t,.52,.78))) :
+    // Lift the sight line over kiosks and canopies during the crossing.
+    const crossing=route.board ? !riding : route.exit && (connecting || final);
+    const clearView=lerp(.82,1.37,smoothstep(t,0,.15));
+    const pitch=route.board && boarding ? lerp(1.37,.82,smoothstep(t,.85,1)) :
+      crossing ? lerp(clearView,final ? .77 : .82,smoothstep(t,.88,1)) : riding ? lerp(.82,.25,smoothstep(t,.04,.32)*(1-smoothstep(t,.52,.78))) :
       lerp(overhead,.65,arrival);
     return {floor,center,position,yaw,pitch,focus,arrival,boarding,riding,
-      showRoom:final || (riding && (!second || lastRide) && t>=.74),
-      showLift:boarding || connecting,connecting,
+      showRoom:final || (riding && lastRide && t>=.74),
+      showLift:boarding || connecting,connecting,link:index-1,
       deckOpacity:riding ? (descending && platformDeck ? 1-smoothstep(t,.31,.38)
         : !descending && !platformDeck ? smoothstep(t,.66,.73) : 1) : 1};
   }
@@ -220,8 +256,8 @@ export function buildRoomWalk(parent,route,place) {
 export function frameRoomWalk(camera,target,width,height,pose,manual) {
   const aspect=width/height;
   const {center,yaw,pitch,focus,arrival}=pose;
-  const span=Math.max(lerp(13.6+arrival,8.1,focus)/aspect,
-    lerp(8.4,6.8,focus)*height/Math.max(height*.52,height-118));
+  const span=Math.max(lerp(10.8+arrival,6.5,focus)/aspect,
+    lerp(7.6,5.8,focus)*height/Math.max(height*.52,height-118));
   camera.left=-span*aspect/2; camera.right=-camera.left;
   camera.top=span/2; camera.bottom=-camera.top;
   if (manual) camera.position.sub(target);
