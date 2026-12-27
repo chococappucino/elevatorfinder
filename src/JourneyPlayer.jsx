@@ -126,6 +126,8 @@ export default function JourneyPlayer({sections,close,choose,busy,refresh,report
     station:compact(alighting.station,language,t),door:t("guide.boardAt",alighting.alightSign),
   });
   const trip=compact(sections[0].station,language,t)+" → "+compact(sections.at(-1).station,language,t);
+  const sectionLabels=sections.map(s=>titleOf(s,language,t)+(s.issue ?
+    " · "+t(s.issue==="journey.outage" ? "journey.blocked" : "journey.gap") : ""));
   const upcoming=sections.slice(part+1).find(s=>s.issue==="journey.outage");
   useEffect(()=>{
     const element=dialog.current;
@@ -153,11 +155,15 @@ export default function JourneyPlayer({sections,close,choose,busy,refresh,report
         aria-valuenow={part+1} aria-valuetext={t("journey.progress",{n:part+1,total:sections.length})}>
         {part+1} / {sections.length}
       </span>
-      <select aria-label={t("journey.choose")} value={part} onChange={event=>jump(Number(event.target.value))}>
-        {sections.map((s,i)=><option key={i} value={i}>
-          {titleOf(s,language,t)}{s.issue ? " · "+t(s.issue==="journey.outage" ? "journey.blocked" : "journey.gap") : ""}
-        </option>)}
-      </select>
+      <label className="journey-section">
+        <span aria-hidden="true">{sectionLabels[part]}</span>
+        <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+          <path d="m3 6 5 5 5-5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"/>
+        </svg>
+        <select aria-label={t("journey.choose")} value={part} onChange={event=>jump(Number(event.target.value))}>
+          {sectionLabels.map((label,i)=><option key={i} value={i}>{label}</option>)}
+        </select>
+      </label>
       <div className="journey-progress" aria-hidden="true">
         {sections.map((s,i)=><span key={i} className={s.issue ? "issue" : i<part ? "past" : ""}>
           {i===part && !s.issue && <i key={player.key} ref={player.progress}/>}

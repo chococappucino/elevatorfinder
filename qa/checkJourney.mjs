@@ -8,15 +8,40 @@ import ko from "../src/i18n/ko.js";
 import { endpointCases, transferCases } from "./journeyCases.js";
 import { travelerTypes } from "../src/travelerChoice.js";
 
-const {chromium}=createRequire(import.meta.url)("playwright");
+const {chromium,webkit,firefox}=createRequire(import.meta.url)("playwright");
+const channel=process.env.JOURNEY_BROWSER || "chrome";
+const engine=channel==="webkit" ? webkit : channel==="firefox" ? firefox : chromium;
 const walks=[...endpointCases(),...transferCases()];
 const languages={en,ko};
+
+// A WebKit canvas could turn transparent after the gate instruction wrapped.
+// Sample the rendered scene below the 2F badge, away from the green controls.
+// A DOM check alone still sees the gate label and a healthy WebGL context.
+async function checkGateFrame(stage,label) {
+  const png=await stage.screenshot();
+  const routeVisible=await stage.evaluate(async (_,data)=>{
+    const img=new Image();
+    img.src="data:image/png;base64,"+data;
+    await img.decode();
+    const sample=document.createElement("canvas");
+    sample.width=sample.height=128;
+    const ctx=sample.getContext("2d");
+    ctx.drawImage(img,0,60,img.width,img.height-60,0,0,128,128);
+    const rgba=ctx.getImageData(0,0,128,128).data;
+    let green=0;
+    for (let i=0;i<rgba.length;i+=4) {
+      if (rgba[i]<68 && rgba[i+1]>80 && rgba[i+1]>rgba[i+2]+12) green++;
+    }
+    return green>32;
+  },png.toString("base64"));
+  assert.ok(routeVisible,label+" missing 3D route through the Seongsu gates");
+}
 
 async function checkLanguage(browser,origin,language) {
   const words=languages[language];
   const page=await browser.newPage({
     viewport:language==="en" ? {width:320,height:568} : {width:360,height:740},
-    isMobile:true,hasTouch:true,reducedMotion:"reduce",serviceWorkers:"block",
+    isMobile:engine!==firefox,hasTouch:true,reducedMotion:"reduce",serviceWorkers:"block",
   });
   const errors=[];
   let currentRoute;
@@ -93,6 +118,18 @@ async function checkLanguage(browser,origin,language) {
       await dialog.locator(".journey-transport").waitFor();
       if (part) await dialog.locator(".journey-navigation select").selectOption(String(part));
       await ready();
+      if (kind==="transfer") {
+        // Long station names must leave both lines visible, even on a small phone.
+        const viewport=page.viewportSize();
+        await page.setViewportSize({width:320,height:568});
+        assert.ok(await dialog.evaluate(el=>{
+          const name=el.querySelector(".journey-section span");
+          const selected=el.querySelector(".journey-section select").selectedOptions[0];
+          return name.textContent===selected.textContent && name.scrollWidth<=name.clientWidth+1 &&
+            name.scrollHeight<=name.clientHeight+1 && el.scrollWidth<=el.clientWidth+1;
+        }),label+" transfer label");
+        await page.setViewportSize(viewport);
+      }
       assert.ok(await button("guide.play",dialog).isVisible(),label);
       const links=await dialog.locator(".journey-meta a").evaluateAll(nodes=>nodes.map(a=>a.href));
       assert.ok(maps.length && maps.every(map=>links.some(link=>link.endsWith(map))),label);
@@ -114,6 +151,9 @@ async function checkLanguage(browser,origin,language) {
         if (kind==="transfer") assert.doesNotMatch(cue,/tap out|fare gate|개찰구|하차 태그/i,label);
         const floor=step.type==="lift" ? step.floor+" → "+step.to : step.floor;
         assert.equal(await dialog.locator(".journey-floor").innerText(),floor,label);
+        if (kind==="arrival" && section.station==="성수" && exit==="4" && step.type==="transfer") {
+          await checkGateFrame(dialog.locator(".guide-stage"),label);
+        }
       }
       assert.ok(await dialog.evaluate(el=>[el,el.querySelector(".journey-details")]
         .every(node=>node.scrollWidth<=node.clientWidth+1)),label);
@@ -169,8 +209,7 @@ const server=await preview({
 });
 let browser;
 try {
-  browser=await chromium.launch({channel:process.env.JOURNEY_BROWSER || "chrome",
-    args:["--enable-unsafe-swiftshader"]});
+  browser=await engine.launch(engine===chromium ? {channel,args:["--enable-unsafe-swiftshader"]} : {});
   const address=server.httpServer.address();
   const origin="http://127.0.0.1:"+address.port+server.config.base;
   const results=await Promise.allSettled(Object.keys(languages).map(lang=>checkLanguage(browser,origin,lang)));

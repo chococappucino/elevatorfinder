@@ -1,6 +1,6 @@
 import * as T from "three";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
-import { blocks, createTraveler, releaseRenderer } from "./stationMeshes.js";
+import { blocks, createTraveler, observeSceneSize, releaseRenderer } from "./stationMeshes.js";
 import { lineColors } from "./stationWaypoints.js";
 
 // This is a diagram of a subway ride. The platforms represent ordered stops,
@@ -124,7 +124,6 @@ function platform(parent,color) {
 export function createTrainScene(canvas,{section,fail}) {
   const scene=new T.Scene();
   const renderer=new T.WebGLRenderer({canvas,alpha:true,antialias:true});
-  renderer.setPixelRatio(Math.min(devicePixelRatio,2));
   const camera=new T.OrthographicCamera(-1,1,1,-1,.1,250);
   const sun=new T.DirectionalLight(0xfff9eb,1.72);
   sun.position.set(6,12,5);
@@ -189,15 +188,11 @@ export function createTrainScene(canvas,{section,fail}) {
     render();
     return distance/(count*spacing);
   }
-  const resize=new ResizeObserver(()=>{
-    width=canvas.clientWidth;
-    height=canvas.clientHeight;
-    if (!width || !height) return;
-    renderer.setSize(width,height,false);
+  const resize=observeSceneSize(renderer,(w,h)=>{
+    width=w; height=h;
     frameDoor();
     render();
   });
-  resize.observe(canvas);
   canvas.addEventListener("webglcontextlost",fail);
   return {drawWalk,dispose(){
     resize.disconnect();

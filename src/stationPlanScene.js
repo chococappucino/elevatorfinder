@@ -2,7 +2,7 @@ import * as T from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { planLifts } from "./stationPlans.js";
 import { roomsForStation } from "./nursingRooms.js";
-import { createTraveler, fadeMaterial, releaseRenderer } from "./stationMeshes.js";
+import { createTraveler, fadeMaterial, observeSceneSize, releaseRenderer } from "./stationMeshes.js";
 import { exitFloors, exitPoints, floorHeight, lineColors, visibleLabels } from "./stationWaypoints.js";
 import { buildEntrance, canopyOffset, streetLayout } from "./stationExits.js";
 import { roomEntrance } from "./roomRoutes.js";
@@ -464,7 +464,6 @@ function disposeGroup(group) {
 export function createPlanScene(canvas,{plan,labels,fail,poster=false}) {
   const renderer=new T.WebGLRenderer({canvas,alpha:true,antialias:true});
   renderer.localClippingEnabled=true;
-  renderer.setPixelRatio(Math.min(devicePixelRatio,2));
   const scene=new T.Scene();
   scene.add(new T.HemisphereLight(0xffffff,0xb9d3d4,1.8));
   const sun=new T.DirectionalLight(0xfffbea,1.75);
@@ -672,13 +671,10 @@ export function createPlanScene(canvas,{plan,labels,fail,poster=false}) {
     if (pose) fit();
     else if (!controls.update()) render();
   }
-  const resize=new ResizeObserver(()=>{
-    width=canvas.clientWidth; height=canvas.clientHeight;
-    if (!width || !height) return;
-    renderer.setSize(width,height,false);
+  const resize=observeSceneSize(renderer,(w,h)=>{
+    width=w; height=h;
     fit();
   });
-  resize.observe(canvas);
   controls.addEventListener("start",interact);
   controls.addEventListener("change",render);
   canvas.addEventListener("webglcontextlost",fail);

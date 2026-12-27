@@ -50,11 +50,18 @@ function Choices({current,close}) {
 export default function TravelerPicker({compact=false,onOpen}) {
   const {t}=useLanguage();
   const [open,setOpen]=useState(false);
+  const trigger=useRef(null);
   const current=useTraveler();
   const selected=t("traveler."+current);
   const label=t("traveler.choose")+" · "+selected;
+  function closePicker() {
+    setOpen(false);
+    // WebKit can open the dialog from a tap without focusing the trigger.
+    // Return to this portrait, including when it lives inside a 3D viewer.
+    trigger.current?.focus({preventScroll:true});
+  }
   return <>
-    <button className={"traveler-picker"+(compact ? " compact" : "")} type="button"
+    <button ref={trigger} className={"traveler-picker"+(compact ? " compact" : "")} type="button"
       title={label} aria-label={label} aria-haspopup="dialog"
       onClick={()=>{onOpen?.();setOpen(true);}}>
       <Portrait type={current}/>
@@ -63,6 +70,6 @@ export default function TravelerPicker({compact=false,onOpen}) {
         <path d="m3 6 5 5 5-5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"/>
       </svg>
     </button>
-    {open && <Choices current={current} close={()=>setOpen(false)}/>}
+    {open && <Choices current={current} close={closePicker}/>}
   </>;
 }

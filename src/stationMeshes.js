@@ -6,6 +6,27 @@ import { Line2 } from "three/addons/lines/Line2.js";
 import { LineMaterial } from "three/addons/lines/LineMaterial.js";
 import { LineGeometry } from "three/addons/lines/LineGeometry.js";
 
+// Wrapping the next instruction can change the viewport mid-walk. Resizing
+// a live WebGL drawing buffer can leave WebKit presenting transparent frames.
+// Allocate it once per scene. CSS fills the stage and the camera and labels
+// follow the actual visible size, including after rotation or a text reflow.
+export function observeSceneSize(renderer,onSize,maxRatio=2) {
+  const canvas=renderer.domElement;
+  const view=canvas.ownerDocument.defaultView;
+  let allocated=false;
+  const observer=new view.ResizeObserver(()=>{
+    const {clientWidth:width,clientHeight:height}=canvas;
+    if (!width || !height) return;
+    if (!allocated) {
+      renderer.setDrawingBufferSize(width,height,Math.min(view.devicePixelRatio,maxRatio));
+      allocated=true;
+    }
+    onSize(width,height);
+  });
+  observer.observe(canvas);
+  return observer;
+}
+
 // Phones have a small pool of WebGL contexts. Disposing GPU resources
 // alone leaves the context alive until the canvas is garbage collected.
 // A still-mounted canvas can be reused when switching models.

@@ -45,9 +45,13 @@ For the GitHub Pages build, use the environment settings in [the publishing work
 
 ### Repeat the browser checks
 
-With Chrome and the optional Playwright package available, run `node qa/checkJourney.mjs` after building. The [browser check](../qa/checkJourney.mjs) serves `dist` on a local port. Pass a different production build directory as the first argument if needed. For an external Playwright installation, point `NODE_PATH` to its parent `node_modules` directory. Set `JOURNEY_BROWSER` to `msedge` for Microsoft Edge.
+With Chrome and the optional Playwright package available, run `node qa/checkJourney.mjs` after building. The [browser check](../qa/checkJourney.mjs) serves `dist` on a local port. Pass a different production build directory as the first argument if needed. For an external Playwright installation, point `NODE_PATH` to its parent `node_modules` directory.
+
+Chrome is the default. Set `JOURNEY_BROWSER` to `msedge` to test Microsoft Edge. To test the other engines, install the matching Playwright browser with `playwright install webkit` or `playwright install firefox`, then set `JOURNEY_BROWSER` to `webkit` or `firefox`. The walk checks require WebGL. The Firefox check uses a touch-enabled browser window at phone dimensions.
 
 The [trip fixtures](../qa/journeyCases.js) cover each mapped platform elevator and exit pair once per direction, plus each supported transfer. They use empty service reports. The browser check opens the guide in English and Korean, changes travelers, reloads the preference, checks focus after closing each dialog and steps through each walk. It verifies the displayed floors, map links, mobile layout, next ride and final replay action.
+
+For the Seongsu Exit 4 walk, the test also samples the rendered route at the 2F gates. A label alone could remain visible when the scene disappeared after an instruction wrapped. For every transfer, the test checks that the full section name fits at 320 pixels. To reproduce these checks manually, pause at the gates, rotate the device, change the traveler and continue to 1F. On a Korean DDP transfer, confirm that both line numbers are readable.
 
 ### QA results
 
