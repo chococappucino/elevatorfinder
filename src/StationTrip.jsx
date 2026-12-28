@@ -11,6 +11,7 @@ import { Fragment, useEffect, useRef, useState } from "react";
 import {
   findElevatorMovement,
   findPlace,
+  findPlanFacilities,
   findSuggestions,
   findTransitRoutes,
   findTransferMovement,
@@ -32,6 +33,7 @@ import { stationTripOptions, groundElevators, hyehwaApproach, resolveStationQuer
 import { boardingPosition } from "./boardingPosition.js";
 import FacilityRow from "./FacilityRow.jsx";
 import SuggestionInput from "./SuggestionInput.jsx";
+import { departureOnlyKey } from "./departureOnlyKey.js";
 
 const INITIAL_FROM = { name: "혜화", englishName: "Hyehwa" };
 const INITIAL_TO = { name: "성수", englishName: "Seongsu" };
@@ -143,8 +145,12 @@ async function fetchMap(items, getKey, fetcher, signal) {
 async function loadTripData(route, from, to, signal) {
   const stops = [...new Map(elevatorStops(route).map((s) => [stopKey(s.name, s.line), s])).values()];
   const transfers = [...new Map(routeTransfers(route).map((tr) => [transferKey(tr), tr])).values()];
+  const departure = departureOnlyKey(route);
   const [elevatorData, groundData, transferData] = await Promise.all([
-    fetchMap(stops, (s) => stopKey(s.name, s.line), (s, sig) => findElevatorMovement(s.name, s.line, sig), signal),
+    fetchMap(stops, (s) => stopKey(s.name, s.line), (s, sig) =>
+      stopKey(s.name, s.line) === departure
+        ? findPlanFacilities(s.name, s.line, sig)
+        : findElevatorMovement(s.name, s.line, sig), signal),
     fetchMap([...new Set([from, to])], (name) => name, (name, sig) => findElevatorMovement(name, "", sig), signal),
     fetchMap(transfers, (tr) => transferKey(tr), (tr, sig) => findTransferMovement(tr, sig), signal),
   ]);
