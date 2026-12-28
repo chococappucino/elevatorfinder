@@ -7,7 +7,7 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "test": "node --test src/*.test.js server/*.test.js && vitest run src/SuggestionInput.test.jsx src/StationGuidance.test.jsx"
+    "test": "node --test src/*.test.js server/*.test.js && vitest run src/SuggestionInput.test.jsx src/StationGuidance.test.jsx src/navigationMain.test.jsx"
   },
   "dependencies": {
     "@vitejs/plugin-react": "latest",
