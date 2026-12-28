@@ -277,7 +277,7 @@ h1 { margin: 0 0 1rem; font-size: clamp(1.5rem, 4vw, 1.95rem); line-height: 1.2;
 
 .results, .station-results { margin-block-start: 1.75rem; }
 .station-briefing {
-  display: grid; align-items: center; gap: 1rem;
+  display: grid; grid-template-columns: minmax(0,1fr); min-width: 0; align-items: center; gap: 1rem;
   margin-block: .85rem 1.25rem; padding: clamp(1rem, 2.5vw, 1.6rem);
   border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface);
 }

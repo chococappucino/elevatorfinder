@@ -2,12 +2,15 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import * as T from "three";
 import { findRooms, nursingRooms, hyehwaMapRoom } from "./nursingRooms.js";
-import { servedLevels } from "./stationGuides.js";
-import { planFor } from "./stationPlans.js";
+import { servedLevels, stationElevators, startsDown } from "./stationGuides.js";
+import { mapGuide, planFor, stationPlans } from "./stationPlans.js";
 import { roomLandmark, waypointsFor, floorHeight } from "./stationWaypoints.js";
-import { roomEntrance, roomLifts, roomStart, roomRoute, roomTimeline, roomFrame } from "./roomRoutes.js";
-import { buildPlan, showFloor } from "./stationPlanScene.js";
+import { arrivalExits, arrivalLifts, arrivalRoute, roomEntrance, roomLifts, roomStart, roomRoute, roomTimeline, roomFrame } from "./roomRoutes.js";
+import { buildPlan, gateOffsets, showFloor } from "./stationPlanScene.js";
 import { walkingPath, buildRoomWalk, foregroundTrains, frameRoomWalk } from "./roomWalkScene.js";
+import { departureRoute, departureStart, transferChoices, transferGap, transferLines } from "./boardingRoutes.js";
+import en from "./i18n/en.js";
+import ko from "./i18n/ko.js";
 
 function example(room,reports) {
   const plan=planFor(room.station,room.line) || roomLandmark(room);
@@ -258,7 +261,7 @@ test("the traveler follows the rendered vertices and rides inside the cabin in b
 function checkWalkway(model,route,points,level,note) {
   const y=floorHeight(route.plan,level);
   const path=walkingPath(points,y);
-  showFloor(model,level,[route.lift,route.transfer?.lift].filter(Boolean));
+  showFloor(model,level,[route.lift,route.via?.lift,route.transfer?.lift].filter(Boolean));
   const floors=[],obstacles=[];
   const matrix=new T.Matrix4(),p=new T.Vector3(),foot=new T.Vector3();
   for (const mesh of model.children) {
@@ -277,24 +280,123 @@ function checkWalkway(model,route,points,level,note) {
     path.at(path.length*i/samples,p);
     for (const [dx,dz] of footprint) {
       foot.set(p.x+dx,y-.025,p.z+dz);
-      assert.ok(floors.some(b=>b.containsPoint(foot)),note+" off floor "+level);
+      assert.ok(floors.some(b=>b.containsPoint(foot)),note+" off floor "+level+" "+p.x.toFixed(1)+","+p.z.toFixed(1));
     }
     for (const b of obstacles) {
       foot.set(p.x,b.min.y,p.z);
-      assert.ok(b.distanceToPoint(foot)>=.36,note+" obstruction "+level);
+      assert.ok(b.distanceToPoint(foot)>=.36,note+" obstruction "+level+" "+p.x.toFixed(1)+","+p.z.toFixed(1));
     }
   }
 }
 
+test("ride sequences match the reviewed sheets by platform line, including shared maps",()=>{
+  // Floor changes only. A shaft passing through a floor is not a stop.
+  const reviewed={
+    "B2 B1 1F":"hyehwa4 ddp2 seoul1 seoul4 cityhall1 dongdaemun1 jamsil2 gangnam2 samseong2 hansung4 sindang2 sangwangsimni2 wangsimni2 ichon4 hanam-city-hall5 cheonggu6 taereung6 bulgwang3",
+    "B3 B1 1F":"ddp4 cityhall2 jamsil8",
+    "B4 B1 1F":"dongdaemun4 bulgwang6 taereung7",
+    "B4 1F":"dogok3 taereung7",
+    "B4 B3 1F":"gangdong5",
+    "B4 B3 B1 1F":"cheonggu5",
+    "B5 B4 1F":"wangsimni5",
+    "B3 B2 1F":"express7",
+    "3F 2F 1F":"seongsu2 ttukseom2",
+    "4F 3F 1F":"oksu3",
+    "1F 2F 1F":"hanyang2",
+    "2F 1F":"gangbyeon2",
+  };
+  const expected=Object.entries(reviewed).flatMap(([floors,lines])=>lines.split(" ").map(key=>key+" "+floors));
+  const actual=new Set();
+  for (const plan of stationPlans) {
+    for (const place of waypointsFor(plan).filter(p=>p.exit)) {
+      for (const lift of arrivalLifts(plan,place)) {
+        const route=arrivalRoute(plan,place,lift);
+        const steps=roomTimeline(route).steps.filter(s=>s.type==="lift");
+        const floors=[route.from,...steps.map(s=>s.to)];
+        actual.add(plan.id+lift.line+" "+floors.join(" "));
+      }
+    }
+  }
+  assert.deepEqual([...actual].sort(),expected.sort());
+});
+
+test("standalone rides use the arrival map labels without changing outage records",()=>{
+  for (const [name,from,via] of [["옥수","4F","3F"],["하남시청","B2","B1"]]) {
+    const plan=planFor(name);
+    const records=stationElevators(name).records;
+    for (const raw of records) {
+      const facility={operating:false};
+      const before=raw.levels;
+      const lift=mapGuide({...raw,facility,sign:raw.signs[0]});
+      assert.equal(lift.facility,facility);
+      assert.equal(raw.levels,before);
+      const pair=lift.sign ? [from,via] : [via,"1F"];
+      assert.deepEqual([lift.lower,lift.upper].sort(),pair.sort());
+      if (!lift.sign) continue;
+      assert.equal(startsDown(lift,null,from),false);
+      assert.equal(startsDown(lift,{fromLine:raw.line},from),from===lift.upper);
+      const exit=waypointsFor(plan).find(p=>p.exit===arrivalExits(plan)[0]);
+      const reports=[{...facility,line:raw.line,location:raw.place,section:raw.lower+"-"+raw.upper}];
+      const blocked=arrivalLifts(plan,exit,reports).find(l=>l.id===raw.id);
+      assert.ok(blocked);
+      assert.equal(arrivalRoute(plan,exit,blocked),undefined);
+    }
+  }
+});
+
+test("Sangwangsimni 1-1 is a direction on B1 and the preview ends by the street shaft",()=>{
+  const plan=planFor("상왕십리"), place=waypointsFor(plan).find(p=>p.exit==="1-1");
+  assert.equal(place.floor,"B1");
+  assert.equal(place.passage,"direction");
+  for (const lift of arrivalLifts(plan,place)) {
+    const route=arrivalRoute(plan,place,lift);
+    assert.ok(route.directionOnly);
+    assert.ok(route.transfer.lift.x<route.gate.x && route.gate.x<lift.x);
+    const [x,z]=route.approach.at(-1);
+    assert.ok(Math.hypot(x-place.lift.x,z-place.lift.z)<2.4);
+  }
+});
+
+test("Seongsu arrivals cross the gate at their own 2F lift between rides to Exit 4",()=>{
+  const plan=planFor("성수"), place=waypointsFor(plan).find(p=>p.exit==="4");
+  const lifts=arrivalLifts(plan,place);
+  assert.equal(lifts.length,2);
+  assert.deepEqual(arrivalLifts(plan,{...place,closureOnMap:true}),[]);
+  assert.deepEqual(arrivalLifts(plan,{...place,exit:"2"}),[]);
+  assert.equal(arrivalRoute(plan,place,roomStart(lifts).preferred),undefined);
+  for (const [previousStation,door] of [["뚝섬","4-4"],["건대입구","7-1"]]) {
+    const journey={fromLine:"2",previousStation};
+    const {preferred}=roomStart(lifts,null,journey);
+    assert.equal(preferred.sign.door,door);
+    const route=arrivalRoute(plan,place,preferred);
+    const {steps}=roomTimeline(route);
+    assert.deepEqual(steps.map(s=>[s.type,s.floor]),[
+      ["platform","3F"],["lift","3F"],["transfer","2F"],["lift","2F"],["approach","1F"],["arrived","1F"]]);
+    assert.deepEqual(route.platform.at(-1),route.transfer.points[0]);
+    assert.deepEqual(route.transfer.points.at(-1),route.approach[0]);
+    const z=Math.sign(route.transfer.points[0][1])*1.8;
+    assert.deepEqual(route.gate,{floor:"2F",x:1.84,z});
+    assert.deepEqual(route.transfer.points[1],[1.84,z]);
+    for (const l of [preferred,preferred.transfer.lift]) {
+      const report={line:l.line,location:l.place,section:l.lower+"-"+l.upper,operating:false};
+      const blocked=roomStart(arrivalLifts(plan,place,[report]),null,journey);
+      assert.equal(arrivalRoute(plan,place,blocked.preferred),undefined);
+    }
+  }
+});
+
 test("every modeled path stays on a walkable deck and ends at its own room door",()=>{
   let departures=0,full=0;
+  const approachOnly=[];
   for (const room of [...nursingRooms,hyehwaMapRoom]) {
     const {plan,place,lifts}=example(room);
     if (lifts.length && !room.mapOnly) full++;
+    if (!lifts.length) approachOnly.push(room.key);
     // Also test the fallback when the requested platform loses its stop.
     for (const lift of [...lifts,undefined]) {
       const route=roomRoute(plan,place,lift);
       const note=room.key+" "+(lift?.id || "approach only");
+      assert.ok(!roomTimeline(route).steps.some(s=>s.type==="tap"),note);
       assert.equal(route.to,room.floor,note);
       assert.deepEqual(route.approach.at(-1),roomEntrance(place),note);
       const model=new T.Group();
@@ -314,8 +416,11 @@ test("every modeled path stays on a walkable deck and ends at its own room door"
       checkWalkway(model,route,route.approach,route.to,note);
     }
   }
+  // No mapped platform at Sinseol-dong or confirmed landings on the
+  // room floors at DDP Line 5 and Express Bus Terminal Line 7.
+  assert.deepEqual(approachOnly.sort(),["신설동|2","동대문역사문화공원|5","고속터미널|7"].sort());
   assert.equal(full,83);
-  assert.ok(departures>=140);
+  assert.ok(departures>=143);
 });
 
 test("the automatic camera clears the offices, lifts and gates on mapped walks",()=>{
@@ -374,6 +479,315 @@ test("camera follows the passenger through orbit and zoom, keeping foreground tr
       point.y+=.76;
       point.project(camera);
       assert.ok(Math.abs(point.x)<.7 && Math.abs(point.y)<.7 && Math.abs(point.z)<1);
+    }
+  }
+});
+
+test("Dogok's Ogeum-side gate is on the B4 walk to the street elevator only",()=>{
+  const {plan,place,lifts:[roomLift]}=find("도곡|3");
+  const exit=waypointsFor(plan).find(p=>p.type==="street");
+  assert.equal(exit.exit,"street");
+  assert.deepEqual(arrivalExits(plan,"3","매봉역"),["street"]);
+  assert.deepEqual(arrivalExits(plan,"3","대치역"),[]);
+  assert.deepEqual(arrivalLifts(plan,exit,[],"3","대치"),[]);
+  const [lift]=arrivalLifts(plan,exit,[],"3","매봉");
+  const route=arrivalRoute(plan,exit,lift);
+  assert.equal(lift.path.direction,"오금");
+  assert.equal(lift.mapOnly,true);
+  assert.equal(lift.facility,undefined);
+  assert.equal(route.gate.floor,"B4");
+  assert.equal(route.transfer,undefined);
+  assert.deepEqual(roomTimeline(route).steps.map(s=>s.type),["platform","lift","approach","arrived"]);
+  assert.notEqual(lift.x,roomLift.x);
+  assert.equal(roomRoute(plan,place,roomLift).gate,undefined);
+  const [blocked]=arrivalLifts(plan,exit,[{line:"3",operating:false}]);
+  assert.equal(arrivalRoute(plan,exit,blocked),undefined);
+});
+
+// Count actual crossings on the rounded trail, including other banks along
+// the way. A point on a gate by itself cannot rule out doubling back.
+function crossedGates(route) {
+  const legs=[{floor:route.from,points:route.platform},route.via,route.transfer,
+    {floor:route.to,points:route.approach}].filter(Boolean);
+  const crossings=[];
+  for (const {floor,points} of legs) {
+    const {line}=walkingPath(points,0);
+    for (const [level,x,z,across,layout] of route.plan.gates) {
+      if (level!==floor) continue;
+      const [axis,side,center,origin]=across ? ["x","z",x,z] : ["z","x",z,x];
+      const offsets=gateOffsets(layout);
+      for (let i=1;i<line.length;i++) {
+        const a=line[i-1],b=line[i];
+        if ((a[axis]<center)===(b[axis]<center)) continue;
+        const t=(center-a[axis])/(b[axis]-a[axis]);
+        const offset=a[side]+t*(b[side]-a[side])-origin;
+        if (offset>offsets[0] && offset<offsets.at(-1)) crossings.push({floor,x,z});
+      }
+    }
+  }
+  return crossings;
+}
+
+test("arrivals cross only supported gates or readers and leave the Wangsimni B4 fare point unplaced",()=>{
+  const platformGates=[],readers=[],express=[],unknown=[];
+  for (const plan of stationPlans) {
+    const places=waypointsFor(plan);
+    for (const exit of arrivalExits(plan)) {
+      const place=places.find(p=>p.exit===exit);
+      assert.ok(place,plan.id+" "+exit);
+      for (const lift of arrivalLifts(plan,place)) {
+        const note=[plan.id,lift.line,lift.path.id,exit].join(" ");
+        const route=arrivalRoute(plan,place,lift);
+        const {gate,reader,transfer,approach,to}=route;
+        assert.deepEqual(crossedGates(route),gate ? [gate] : [],note);
+        const {steps}=roomTimeline(route);
+        const taps=steps.filter(step=>step.type==="tap");
+        if (reader) {
+          readers.push(note);
+          assert.equal(gate,undefined,note);
+          assert.equal(reader.floor,route.from,note);
+          const [x,z]=route.platform.at(-1);
+          assert.ok(Math.hypot(reader.x-x,reader.z-z)<1,note);
+          assert.deepEqual(taps,[steps[1]],note);
+          assert.equal(taps[0].floor,route.from,note);
+          assert.equal(steps[2].type,"lift",note);
+          const walk=buildRoomWalk(new T.Group(),route,place);
+          const pose=walk.pose({...taps[0],progress:.5});
+          assert.ok(pose.showLift && !pose.riding,note);
+          assert.ok(Math.hypot(pose.position.x-x,pose.position.z-z)<.01,note);
+          continue;
+        }
+        assert.equal(taps.length,0,note);
+        if (!gate) {
+          unknown.push(note);
+          continue;
+        }
+        const platformGate=gate.floor===route.from;
+        if (!platformGate) assert.equal(gate.floor,transfer?.floor || to,note);
+        const bank=plan.gates.find(([f,x,z])=>f===gate.floor && x===gate.x && z===gate.z);
+        assert.ok(bank,note);
+        if (platformGate) {
+          platformGates.push(note);
+          assert.equal(bank[4],"single",note);
+        }
+        if (plan.id==="express") {
+          express.push(note);
+          assert.equal(gate.floor,"B2",note);
+          assert.equal(bank[4],"pair",note);
+          assert.equal(transfer.lift.id,"3",note);
+        }
+        const points=platformGate ? route.platform : transfer?.points || approach;
+        const i=points.findIndex(([x,z])=>x===gate.x && z===gate.z);
+        assert.ok(i>0 && i<points.length-1,note);
+        // Adjacent points must be on opposite sides of the bank.
+        const axis=bank[3] ? 0 : 1;
+        const center=points[i][axis];
+        assert.ok((points[i-1][axis]-center)*(points[i+1][axis]-center)<0,note);
+      }
+    }
+  }
+  assert.deepEqual(express.sort(),["express 7 1 4","express 7 2 4"]);
+  assert.deepEqual(readers.sort(),["jamsil 8 1 9","jamsil 8 2 9","taereung 7 1 2","taereung 7 2 2"]);
+  assert.deepEqual(platformGates,["dogok 3 map street"]);
+  assert.deepEqual(unknown.sort(),["wangsimni 5 2 4","wangsimni 5 3 4"]);
+});
+
+test("departures match the next stop, including shared islands and one-sided lifts",()=>{
+  function departure(station,exit,line,nextStation) {
+    const plan=planFor(station), place=waypointsFor(plan).find(p=>p.exit===exit);
+    const lifts=arrivalLifts(plan,place,[],line);
+    const {preferred}=departureStart(plan,lifts,undefined,{nextStation});
+    return departureRoute(plan,place,preferred);
+  }
+  assert.equal(departure("성수","4","2","뚝섬역").board.sign.door,"7-1");
+  assert.equal(departure("성수","4","2","건대입구").board.sign.door,"4-4");
+  assert.equal(departure("한양대","4","2","뚝섬"),undefined);
+  assert.equal(departure("도곡","street","3","매봉"),undefined);
+  assert.equal(departure("도곡","street","3","대치").board.direction,"오금");
+  assert.equal(departure("청구","3","6","신당").transfer.lift.id,"3");
+  assert.equal(departure("서울","12","4","숙대입구").board.sign,undefined);
+  for (const [station,line,exit,next] of [["잠실","8","9","석촌"],["태릉입구","7","2","먹골"]]) {
+    const route=departure(station,exit,line,next);
+    assert.ok(route.entryUnknown && !route.gate && !route.reader);
+    assert.ok(!roomTimeline(route).steps.some(step=>step.type==="tap"));
+  }
+});
+
+test("every modeled line pair has a reviewed route or a map gap in both directions",()=>{
+  const reviewed={
+    "ddp-24":"ddp4","ddp-25":"ddp5","ddp-45":1,
+    "seoul-14":"seoul","cityhall-12":"cityhall","dongdaemun-14":"dongdaemun",
+    "jamsil-28":"jamsil","sindang-26":"sindang","wangsimni-25":2,
+    "cheonggu-56":2,"taereung-67":"taereung","bulgwang-36":"bulgwang","express-37":"express",
+  };
+  const checked=new Set();
+  for (const plan of stationPlans) {
+    for (const {line:from} of plan.platforms) for (const {line:to} of plan.platforms) {
+      if (from===to) continue;
+      const key=plan.id+"-"+[from,to].sort().join("");
+      const result=reviewed[key],gap=transferGap(plan,from,to);
+      assert.ok(result,"Unreviewed pair "+key);
+      assert.ok(plan.files[from] && plan.files[to],key);
+      assert.equal(transferChoices(plan,from,to).length,typeof result==="number" ? result : 0,key);
+      if (typeof result==="number") {
+        assert.equal(gap,undefined,key);
+        assert.equal(transferLines(plan,from),to,key);
+      } else {
+        assert.equal(gap,"transferGap."+result,key);
+        assert.ok(en[gap] && ko[gap],key);
+        assert.notEqual(transferLines(plan,from),to,key);
+      }
+      checked.add(key);
+    }
+  }
+  assert.deepEqual(checked,new Set(Object.keys(reviewed)));
+});
+
+test("the Wangsimni gap is specific to the Hanyang University side in either direction",()=>{
+  const plan=planFor("왕십리"),gap="transferGap.wangsimni";
+  assert.ok(en[gap] && ko[gap]);
+  assert.equal(transferGap(plan,"2","5",{previousStation:"상왕십리역"}),gap);
+  assert.equal(transferGap(plan,"5","2",{nextStation:"한양대역"}),gap);
+  assert.equal(transferGap(plan,"2","5",{previousStation:"한양대"}),undefined);
+  assert.equal(transferGap(plan,"5","2",{nextStation:"상왕십리"}),undefined);
+  assert.equal(transferGap(plan,"2","5",{previousStation:""}),undefined);
+});
+
+test("transfers use the matching sides and the elevator landings drawn on the sheets",()=>{
+  const wang=planFor("왕십리"),cheonggu=planFor("청구"),ddp=planFor("동대문역사문화공원");
+  const find=(plan,a,b,previousStation,nextStation)=>transferChoices(plan,a,b,[],{previousStation,nextStation});
+  assert.deepEqual(find(wang,"5","2","행당","한양대"),[]);
+  assert.deepEqual(find(wang,"2","5","상왕십리","마장"),[]);
+  assert.equal(find(wang,"2","5","한양대","마장")[0].route.transfer.lift.id,"3");
+  assert.equal(find(wang,"5","2","행당","상왕십리")[0].route.lift.id,"3");
+  assert.equal(find(cheonggu,"6","5","약수","신금호")[0].route.lift.id,"3");
+  assert.equal(find(cheonggu,"5","6","신금호","약수")[0].route.transfer.lift.id,"2");
+  assert.deepEqual(transferChoices(ddp,"2","4"),[]);
+  assert.deepEqual(transferChoices(planFor("잠실"),"8","2"),[]);
+  for (const [plan,a,b,floors] of [[wang,"5","2",["B5","B4","B2"]],
+    [cheonggu,"5","6",["B4","B3","B2"]],[ddp,"4","5",["B3","B5"]]]) {
+    const reverse=transferChoices(plan,b,a);
+    for (const {route,key} of transferChoices(plan,a,b)) {
+      assert.deepEqual([route.from,route.transfer?.floor,route.to].filter(Boolean),floors);
+      const back=reverse.find(c=>c.route.lift.id===(route.transfer?.lift || route.lift).id &&
+        (c.route.transfer?.lift || c.route.lift).id===route.lift.id).route;
+      assert.deepEqual(back.approach,route.platform.slice().reverse());
+      assert.deepEqual(back.platform,route.approach.slice().reverse());
+      for (const car of [route.lift,route.transfer?.lift].filter(Boolean)) {
+        const report={line:car.line,location:car.place,section:car.lower+"-"+car.upper,operating:false};
+        const blocked=transferChoices(plan,a,b,[report]).find(c=>c.key===key);
+        assert.ok(blocked?.possibleOutage,key);
+      }
+    }
+  }
+});
+
+function* stationWalks(plan,places) {
+  for (const place of places.filter(p=>p.exit && arrivalExits(plan).includes(p.exit))) {
+    assert.ok(!place.closureOnMap);
+    const lifts=arrivalLifts(plan,place);
+    assert.ok(lifts.length,plan.id+" "+place.exit);
+    for (const lift of lifts) {
+      const arrival=arrivalRoute(plan,place,lift);
+      const departure=departureRoute(plan,place,lift);
+      const levels=r=>roomTimeline(r).steps.filter(s=>s.type==="lift").map(s=>[s.floor,s.to]);
+      assert.deepEqual(levels(departure),levels(arrival).reverse().map(pair=>pair.reverse()));
+      assert.deepEqual(crossedGates(departure),arrival.gate ? [arrival.gate] : []);
+      assert.ok(!departure.reader);
+      assert.deepEqual(departure.approach.at(-1),arrival.platform[0]);
+      yield {route:arrival,place,mode:"arrival"};
+      yield {route:departure,place,mode:"departure"};
+    }
+  }
+  for (const place of places.filter(p=>p.type==="platform")) {
+    const to=transferLines(plan,place.line);
+    for (const {route} of transferChoices(plan,place.line,to)) {
+      assert.deepEqual(crossedGates(route),[]);
+      assert.equal(route.from,place.floor);
+      assert.equal(route.to,plan.platforms.find(p=>p.line===to).floor);
+      assert.ok(!route.exit && !route.reader && !route.gate);
+      yield {route,place,mode:"transfer"};
+    }
+  }
+}
+
+test("station walks stay on the focused decks, clear the camera and meet every lift sill",()=>{
+  const failures=[];
+  const count={arrival:0,departure:0,transfer:0};
+  for (const plan of stationPlans) {
+    const places=waypointsFor(plan);
+    for (const {route,place,mode} of stationWalks(plan,places)) {
+      const model=new T.Group();
+      buildPlan(model,plan,place);
+      const {lift}=route;
+      const note=[mode,plan.id,place.exit || place.line,lift.line,lift.id].join(" ");
+      const walk=buildRoomWalk(new T.Group(),route,place);
+      const {steps}=roomTimeline(route);
+      for (const [i,step] of steps.slice(1).entries()) {
+        const before=walk.pose({...steps[i],progress:1});
+        const end=before.position.clone(),center=before.center.clone();
+        const start=walk.pose({...step,progress:0});
+        assert.ok(end.distanceTo(start.position)<.01,note+" "+step.type);
+        assert.ok(center.distanceTo(start.center)<.01,note+" camera at "+step.type);
+      }
+      for (const {points,floor} of [{points:route.platform,floor:route.from},route.via,route.transfer,
+        {points:route.approach,floor:route.to}].filter(Boolean)) {
+        try {checkWalkway(model,route,points,floor,note);}
+        catch(e){ failures.push(e.message.split("\n")[0]); }
+      }
+      model.updateMatrixWorld(true);
+      const camera=new T.OrthographicCamera(-1,1,1,-1,.1,480);
+      const ray=new T.Raycaster(),target=new T.Vector3();
+      const cut=foregroundTrains(model,route);
+      for (const step of steps.filter(s=>s.ms && s.type!=="lift")) {
+        showFloor(model,step.floor,[lift,route.via?.lift,route.transfer?.lift].filter(Boolean),cut);
+        const visible=model.children.filter(m=>m.visible);
+        for(let i=0;i<=36;i++) {
+          const pose=walk.pose({...step,progress:i/36});
+          frameRoomWalk(camera,target,390,530,pose,false);
+          ray.set(pose.position.clone().add(new T.Vector3(0,.97,0)),camera.position.clone().sub(target).normalize());
+          if(ray.intersectObjects(visible,false).length) {
+            failures.push(note+" "+step.type+" "+i);
+            break;
+          }
+        }
+      }
+      count[mode]++;
+    }
+  }
+  assert.deepEqual(failures,[]);
+  assert.deepEqual(count,{arrival:94,departure:94,transfer:10});
+});
+
+
+test("arrival coverage respects closures, platform lines, shared lifts and outages on every leg",()=>{
+  for (const plan of stationPlans) {
+    const exits=arrivalExits(plan);
+    assert.ok(exits.length,plan.id);
+    for (const place of waypointsFor(plan).filter(p=>p.exit)) {
+      const note=plan.id+" "+place.exit;
+      if (place.closureOnMap || place.viaLine || (place.rise && !plan.exitApproachOnly)) {
+        assert.deepEqual(arrivalLifts(plan,place),[],note);
+        continue;
+      }
+      if (place.lift || place.nearby) assert.ok(exits.includes(place.exit),note);
+      for (const lift of arrivalLifts(plan,place)) {
+        if (plan.exitApproachOnly) {
+          assert.ok(place.rise<0 && !lift.transfer,note);
+          const route=arrivalRoute(plan,place,lift);
+          assert.deepEqual(route.approach.at(-1),[place.hallX,Math.sign(place.hallZ)*7.2],note);
+        }
+        assert.deepEqual(arrivalLifts(plan,place,[],"unknown"),[],note);
+        const parts=[lift,lift.middle,lift.transfer?.lift].filter(Boolean);
+        for(const car of parts) {
+          const report={line:car.equipmentLine || car.line,location:car.place,
+            section:car.lower+"-"+car.upper,operating:false};
+          const blocked=arrivalLifts(plan,place,[report],lift.line).find(l=>l.id===lift.id);
+          assert.ok(blocked,note);
+          assert.equal(!!arrivalRoute(plan,place,blocked),false,note+" "+car.id);
+          assert.equal(departureRoute(plan,place,blocked),undefined,note+" departure "+car.id);
+        }
+      }
     }
   }
 });

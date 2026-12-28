@@ -1,10 +1,12 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useLanguage } from "./i18n/LanguageProvider.jsx";
+import TravelerPicker, { useTraveler } from "./TravelerPicker.jsx";
 import { roomDescription } from "./nursingRooms.js";
 import { stationElevators, stationLabel } from "./stationGuides.js";
 import { planImage } from "./stationPlans.js";
 import { exitFloors, lineColors, roomLandmark, roomReference, waypointsFor, waypointTitle } from "./stationWaypoints.js";
-import { roomFrame } from "./roomRoutes.js";
+import { arrivalExits, arrivalLifts, roomFrame } from "./roomRoutes.js";
+import { departureStart, transferChoices, transferGap, transferLines } from "./boardingRoutes.js";
 import { usePlanReports, useRoomWalk, WalkControls, WalkCue, WalkDirection } from "./RoomWalk.jsx";
 import "./stationPlan.css";
 
@@ -16,6 +18,7 @@ export function WaypointIcon() {
 }
 
 function PlanMarker({place,restricted}) {
+  if (place.type==="street") return "↕";
   if (place.type==="room") return <svg width="20" height="20" viewBox="0 0 24 24"
     fill="none" stroke="currentColor" strokeLinecap="round" strokeWidth="2" aria-hidden="true">
     <circle cx="12" cy="13" r="9"/><path d="M12 4a2 2 0 1 1 2-2M8 12h.3M16 12h-.3M9.5 16Q12 18 14.5 16"/>
@@ -27,10 +30,10 @@ function PlanMarker({place,restricted}) {
 
 // A dense interchange cannot display every pin without overlapping. Keep
 // the numbers in sign order and scroll the chosen one into the visible row.
-function ExitRail({places,current,choose,outage,pointName,liftExitsOnly=false}) {
+function ExitRail({places,current,choose,outage,pointName,liftExitsOnly}) {
   const {t}=useLanguage();
   const row=useRef(null);
-  const exits=places.filter(p=>p.exit && (!liftExitsOnly || p.lift && !p.closureOnMap && !outage(p)));
+  const exits=places.filter(p=>p.type==="exit" && (!liftExitsOnly || p.lift && !p.closureOnMap && !outage(p)));
   useLayoutEffect(()=>{
     const el=row.current;
     if (!el) return;
@@ -54,8 +57,10 @@ function ExitRail({places,current,choose,outage,pointName,liftExitsOnly=false}) 
   </div>;
 }
 
-function WaypointDetails({place,plan,places,line,toLine,floor,outage}) {
+function WaypointDetails({place,plan,places,line,toLine,floor,outage,gap}) {
   const {t,language}=useLanguage();
+  if (place?.type==="street") return <strong>{t("arrival.street")}</strong>;
+  if (plan.exitApproachOnly && place?.exit) return <strong>{t("guide.exit",place)} · 1F</strong>;
   if (place?.room) {
     const room=place.room;
     return <>
@@ -67,7 +72,8 @@ function WaypointDetails({place,plan,places,line,toLine,floor,outage}) {
   if (place?.type==="exit" || place?.type==="between") return <>
     <strong>{t(place.type==="exit" ? "guide.exit" : place.near ? "diagram.nearPair" : "diagram.between",place)}</strong>
     {place.closureOnMap ? <p className="guide-status outage">{t("plan.closure")}</p> :
-      <p>{place.lift ? t("plan.exitLift",place.lift) : place.nearby ? waypointTitle(place.nearby,t) :
+      <p>{place.passage==="direction" ? t("plan.direction") :
+        place.lift ? t("plan.exitLift",place.lift) : place.nearby ? waypointTitle(place.nearby,t) :
         place.viaLine ? t("plan.otherConcourseExit",place) :
         place.drawnLift ? t("plan.unlisted") : place.passage ? t("plan."+place.passage+"Exit") :
         t(place.escalator ? "plan.escalatorExit" : "plan.noLift")}</p>}
@@ -90,16 +96,30 @@ function WaypointDetails({place,plan,places,line,toLine,floor,outage}) {
   const between=places.find(p=>p.type==="between" && !outage(p));
   return <>
     <strong>{[source,destination].filter(Boolean).map(p=>t("plan.platform",p)).join(" → ") || t("plan.overview")}</strong>
-    <p>{source && destination ? t("plan.transfer") : exits.length ? t("plan.exitList",{numbers:exits.join(", ")},exits.length) : t("plan.choose")}</p>
+    <p>{source && destination ? t(gap || "plan.transfer") : exits.length ? t("plan.exitList",{numbers:exits.join(", ")},exits.length) : t("plan.choose")}</p>
     {between && !destination && <small>{waypointTitle(between,t)}</small>}
   </>;
 }
 
 function previewNote(model,route,journey,place) {
+  if (route?.origin) {
+    if (model.id==="wangsimni") return "boarding.wangsimni";
+    return route.mapOnly ? "boarding.mapTransfer" : "boarding.stayInside";
+  }
+  if (model.id==="oksu") return "plan.oksu";
+  if (route?.board && route.entryUnknown) return "departure.entryUnknown";
+  if (route?.board && route.mapOnly) return "rooms.mapOnly";
+  if (model.exitApproachOnly && place?.exit) return "arrival.steps";
+  if (place?.passage==="direction") return "arrival.directionOnly";
+  if ((model.id==="express" && place?.exit==="4") || (model.id==="bulgwang" && place?.exit==="3"))
+    return "arrival.inventoryLift";
+  if (route?.reader) return "arrival.readerSource";
+  if (route?.exit==="street" && route.lift.mapOnly) return "arrival.serviceUnknown";
+  if (route?.exit && !route.board && (route.lift.mapOnly || route.transfer?.lift.mapOnly)) return "rooms.mapOnly";
+  if (route?.exit && !route.gate && !route.reader) return "arrival.checkGate";
   if (!route) {
     if (place?.hall && exitFloors(place).length>2) return "plan.noStop";
     if (place?.hall && place.lift?.landings?.includes(place.hall)) return "plan.verifyStop";
-    if (model.id==="oksu") return "plan.oksu";
     if (model.id==="hanam-city-hall") return "rooms.mapLevels";
     return model.landmarkOnly ? "rooms.diagram" : "plan.note";
   }
@@ -109,13 +129,14 @@ function previewNote(model,route,journey,place) {
     return "rooms.partial";
   }
   if (route.lift.mapLevels) return "rooms.mapLevels";
+  if (route.board) return "rooms.schematic";
   if (route.lift.mapOnly || route.lift.landings?.includes(route.to) ||
     route.transfer?.lift.landings?.includes(route.to)) return "rooms.mapStop";
   if (journey?.fromLine && ![journey.fromLine,journey.toLine].includes(route.lift.line)) return "rooms.otherLine";
   return model.landmarkOnly ? "rooms.illustration" : "rooms.schematic";
 }
 
-export default function StationPlanViewer({station,line,toLine,plan,room,close,ride,boarding,startPoint,overviewAtStart=false,liftExitsOnly=false,journey,facilities}) {
+export default function StationPlanViewer({station,line,toLine,plan,room,close,ride,boarding,startPoint,overviewAtStart=false,liftExitsOnly=false,journey,facilities,fromHall}) {
   const {language,t}=useLanguage();
   const dialog=useRef(null), canvas=useRef(null), scene=useRef(null);
   const labels=useRef(new Map());
@@ -130,23 +151,30 @@ export default function StationPlanViewer({station,line,toLine,plan,room,close,r
     if (floor) return roomReference(model,current);
     const lift=current?.lift || current?.nearby?.lift || current?.drawnLift;
     if (current?.type==="exit" && lift && !current.closureOnMap) {
-      return {id:"reference",type:"reference",kind:"lift",floor:current.nearby?.floor || current.floor,x:lift.x,z:lift.z};
+      return {id:"reference",type:"reference",kind:"lift",floor:current.nearby?.floor || (current.passage==="direction" ? lift.upper : current.floor),x:lift.x,z:lift.z};
     }
   },[model,current,floor]);
   const decks=exitFloors(current);
   const exitSlice=decks.length>2 || decks.length===1 ? t("plan.exitView") : decks.join(" / ");
   const [ready,setReady]=useState(false), [failed,setFailed]=useState(false);
   const [atRoom,setAtRoom]=useState(false);
+  const [preview,setPreview]=useState(fromHall ? {fromHall:true,line} : null);
+  const arrivalLine=journey?.fromLine || preview?.line || (!current?.exit ? current?.line : undefined);
   const reports=usePlanReports(model,facilities);
-  const walk=useRoomWalk({model,place:floor && current?.room && !failed ? current : undefined,
+  const walk=useRoomWalk({model,place:!failed && (preview || (floor && current?.room)) ? current : undefined,
+    fromHall:preview?.fromHall,arrivalLine,departure:preview?.departure,transferLine:preview?.transferLine,
     facilities:reports,journey,target:ride?.target,atRoom,scene,ready:ready && !failed});
   const {route,timeline,elapsed}=walk;
+  const traveler=useTraveler();
   const riding=walk.step?.type==="lift";
   const rideLevels=riding && walk.step.floor+" → "+walk.step.to;
   const alternate=route && !route.lift && places.find(p=>p.room && p!==current);
-  const walking=ready && route && !walk.end;
+  const walking=ready && route && (!walk.end || route.exit || route.board);
   const title=stationLabel(station,language,t);
-  const image=!model.landmarkOnly && (planImage(station,current?.sourceLine || current?.line || current?.lift?.line || current?.nearby?.lift.line || line) ||
+  // At interchanges the exit lift may be registered to a different line.
+  const image=!model.landmarkOnly && (planImage(station,route?.origin?.line || route?.board?.line ||
+    route?.lift?.line || (preview && arrivalLine) ||
+    current?.sourceLine || current?.line || current?.lift?.line || current?.nearby?.lift.line || line) ||
     planImage(station,model.platforms[0]?.line));
   const unavailable=useMemo(()=>reports?.length ? stationElevators(model.station,reports).records
     .filter(l=>l.facility?.operating===false) : [],[model.station,reports]);
@@ -164,7 +192,29 @@ export default function StationPlanViewer({station,line,toLine,plan,room,close,r
   const referenceLabel=reference && t(reference.kind!=="lift" ? "rooms."+reference.kind :
     outage(current) ? "elevator.outage" : current.drawnLift ? "plan.mapLift" : "guide.lift");
   const option=p=><option value={p.id} key={p.id}>{pointName(p)}</option>;
-  const canRide=ride && (!floor || current) && !current?.room && !current?.closureOnMap &&
+  const exitsForLine=arrivalExits(model,arrivalLine,journey?.previousStation);
+  const destinations=places.filter(p=>p.exit && exitsForLine.includes(p.exit) && !p.closureOnMap && !outage(p));
+  const destination=current?.exit ? destinations.find(p=>p===current) :
+    current?.type==="between" ? destinations.find(p=>p.nearby===current) :
+    destinations.find(p=>model.id==="seongsu" && p.exit==="4") || destinations[0];
+  const otherPlatform=arrivalLine && current?.exit && !exitsForLine.includes(current.exit) &&
+    model.platforms.find(p=>arrivalExits(model,p.line).includes(current.exit));
+  const offerArrival=destination && !preview && !journey?.departure && !journey?.nextStation && !toLine &&
+    !current?.room && (current || !floor);
+  const matchesTrip=!journey?.departure || !destination || departureStart(model,
+    arrivalLifts(model,destination,reports,arrivalLine),ride?.target,journey).choices.length>0;
+  const offerDeparture=destination && matchesTrip && !preview && (!journey || journey.departure) && !toLine &&
+    !current?.room && (current || !floor);
+  const transferFrom=arrivalLine || line ||
+    model.platforms.find(p=>transferLines(model,p.line))?.line;
+  const transferTo=transferLines(model,transferFrom);
+  const offerTransfer=!preview && !failed && (toLine || !journey) && !current?.room &&
+    (!current || current.type==="platform" || current.type==="boarding") && !!transferTo &&
+    (!toLine || (toLine===transferTo && transferChoices(model,transferFrom,toLine,reports,journey).length>0));
+  const gap=transferGap(model,line,toLine,journey);
+  const sheetLine=preview?.transferLine || (!preview && !current && !model.landmarkOnly && toLine);
+  const otherImage=sheetLine && planImage(station,sheetLine);
+  const canRide=!preview && ride && (!floor || current) && !current?.room && !current?.closureOnMap &&
     !outage(current) && ride.canPlay(current);
   useEffect(()=>{
     dialog.current.showModal();
@@ -181,13 +231,15 @@ export default function StationPlanViewer({station,line,toLine,plan,room,close,r
     };
   },[model]);
   useEffect(()=>{
-    if (ready && !failed) scene.current.update({floor,focus:current,reference,places,route,
+    if (ready && !failed) scene.current.update({floor,focus:current,reference,places,route,traveler,
       frame:timeline && roomFrame(timeline,elapsed.current)});
-  },[current,reference,floor,ready,failed,places,route,timeline,elapsed]);
+  },[current,reference,floor,ready,failed,places,route,timeline,elapsed,traveler]);
   useLayoutEffect(()=>{
     if (ready && !failed && referenceLabel) scene.current.refreshReference(reference);
   },[ready,failed,referenceLabel,reference]);
   function choose(id) {
+    setPreview(null);
+    if (preview) walk.setDirection(undefined);
     if (current?.hall && current.id===id) {adjust("reset");return;}
     if (current?.id===id && route) {walk.seek(walk.last);return;}
     if (current?.id===id && current.room && !floor) return overview();
@@ -202,6 +254,10 @@ export default function StationPlanViewer({station,line,toLine,plan,room,close,r
     setAtRoom(!floor);
     setFloor(floor ? "" : current.floor);
   }
+  function startTransfer(from,to) {
+    choose("platform-"+from);
+    setPreview({line:from,transferLine:to});
+  }
   function adjust(key) { scene.current?.adjust(key); }
   function onKey(e) {
     const action={ ArrowLeft:"left", ArrowRight:"right", "+":1.25, "=":1.25, "-":.8 }[e.key];
@@ -210,6 +266,7 @@ export default function StationPlanViewer({station,line,toLine,plan,room,close,r
   return <dialog className="station-viewer plan-viewer" ref={dialog} onCancel={close} aria-label={title}>
     <header>
       <strong>{title}</strong>
+      <TravelerPicker compact onOpen={walk.pause}/>
       <button type="button" aria-label={t("guide.close")} onClick={close}>×</button>
     </header>
     <div className="plan-choice">
@@ -224,7 +281,7 @@ export default function StationPlanViewer({station,line,toLine,plan,room,close,r
       </>}
     </div>
     <div className="guide-stage">
-      <canvas ref={canvas} tabIndex={0} aria-label={t("guide.controls")} hidden={failed} onKeyDown={onKey} />
+      <canvas ref={canvas} data-traveler={traveler} tabIndex={0} aria-label={t("guide.controls")} hidden={failed} onKeyDown={onKey} />
       {!ready && !failed && <span className="guide-loading" role="status">{t("guide.loading")}</span>}
       {failed ? <div className="plan-fallback">
         {image ? <img src={import.meta.env.BASE_URL+image} alt={t("plan.source")} /> :
@@ -242,13 +299,21 @@ export default function StationPlanViewer({station,line,toLine,plan,room,close,r
           ref={el=>{if (el) labels.current.set("reference",el); else labels.current.delete("reference");}}>
           <span>{referenceLabel}</span>
         </div>}
+        {route?.gate && <div className="plan-pin reference walk-lift" aria-hidden="true" hidden
+          ref={el=>{if (el) labels.current.set("walk-gate",el); else labels.current.delete("walk-gate");}}>
+          <span>{t(route.gate.floor===(route.board ? route.to : route.from) ? "arrival.gate" : "rooms.gates")}</span>
+        </div>}
         {route?.lift && <div className="plan-pin reference walk-lift" aria-hidden="true" hidden
           ref={el=>{if (el) labels.current.set("walk-lift",el); else labels.current.delete("walk-lift");}}>
           <span>{t("guide.lift")}</span>
         </div>}
+        {route?.reader && <div className="plan-pin reference walk-lift" aria-hidden="true" hidden
+          ref={el=>{if (el) labels.current.set("walk-reader",el); else labels.current.delete("walk-reader");}}>
+          <span>{t("arrival.reader")}</span>
+        </div>}
         {!model.landmarkOnly && <div className="guide-floors">
-          <select aria-label={t("plan.floor")} value={riding ? "ride" : exitSlice || walk.step?.floor || floor}
-            onChange={e=>{setSelected("");setFloor(e.target.value);}}>
+          <select aria-label={t("plan.floor")} value={riding ? "ride" : walk.step?.floor || exitSlice || floor}
+            onChange={e=>{setPreview(null);walk.setDirection(undefined);setSelected("");setFloor(e.target.value);}}>
             {riding && <option disabled value="ride">{rideLevels}</option>}
             {exitSlice && <option disabled value={exitSlice}>{exitSlice}</option>}
             <option value="">{t("plan.all")}</option>
@@ -264,36 +329,60 @@ export default function StationPlanViewer({station,line,toLine,plan,room,close,r
           <button type="button" aria-label={t("guide.reset")} onClick={()=>adjust("reset")}>↺</button>
         </div>
         {ready && route && <WalkControls walk={walk}/>}
-        {current && !model.landmarkOnly && !route && <button className="plan-all" type="button" onClick={overview}>
+        {current && !model.landmarkOnly && !route && !preview && <button className="plan-all" type="button" onClick={overview}>
           {t(current.room && !floor ? "rooms.refocus" : "guide.overview")}
         </button>}
       </>}
     </div>
     <div className={"guide-panel"+(route ? " room-walk-panel" : "")}>
-      {!floor &&
+      {!floor && !preview &&
         <ExitRail places={places} current={current} choose={choose} outage={outage} pointName={pointName}
           liftExitsOnly={liftExitsOnly}/>}
       {walking ? <WalkCue walk={walk} place={current}/> : <div role="status">
-        <WaypointDetails place={current} plan={model} places={places} line={line} toLine={toLine} floor={floor} outage={outage}/>
+        <WaypointDetails place={current} plan={model} places={places} line={line} toLine={toLine} floor={floor} outage={outage} gap={gap}/>
         {(walk.blocked || (outage(current) && (current || !floor))) && <small className="guide-status outage">{t("guide.outage")}</small>}
       </div>}
-      {walking && current.room.mapOnly && <small className="room-caution">{t("rooms.mapOnly")}</small>}
+      {walking && current.room?.mapOnly && <small className="room-caution">{t("rooms.mapOnly")}</small>}
+      {otherPlatform && !preview && !journey?.departure && !toLine &&
+        <small>{t(otherPlatform.line===arrivalLine ? "stationTrip.directionUnverified" : "arrival.otherPlatform",otherPlatform)}</small>}
+      {preview && !route && !failed && !walk.blocked && <small>{t(!walk.choices.length ? "boarding.unverified" :
+        preview.transferLine || preview.departure ? "boarding.choose" : "arrival.choose")}</small>}
+      {!preview && ((toLine && !current && !offerTransfer) || !matchesTrip) && <small>{t("boarding.unverified")}</small>}
+      {!preview && journey?.departure && !destination && !current?.room && <small>{t("boarding.noDeparture")}</small>}
       <div className="plan-actions">
-        <WalkDirection walk={walk} onChange={key=>{setAtRoom(false);walk.setDirection(key);}}/>
-        {route && !model.landmarkOnly && <button type="button" className="room-overview" onClick={overview}>{t("guide.overview")}</button>}
+        {offerArrival && !failed && !outage(destination) && <button type="button" onClick={()=>{
+          choose(destination.id);
+          setPreview({line:arrivalLine});
+        }}>{t("arrival.start",{destination:destination.type==="street" ?
+          t("arrival.street") : t("guide.exit",destination)})} ›</button>}
+        {offerDeparture && !failed && <button type="button" onClick={()=>{
+          choose(destination.id);
+          setPreview({line:arrivalLine,departure:true});
+        }}>{t("departure.start",{start:destination.type==="street" || destination.passage==="direction" ?
+          t("arrival.street") : t(model.exitApproachOnly ? "departure.inside" : "guide.exit",destination)})} ›</button>}
+        {offerTransfer && <button type="button" onClick={()=>startTransfer(transferFrom,transferTo)}>
+          {t("boarding.transfer",{from:transferFrom,to:transferTo})} ›</button>}
+        {preview?.transferLine && !journey && <button className="room-overview" type="button"
+          onClick={()=>startTransfer(preview.transferLine,arrivalLine)}>{t("boarding.reverse")}</button>}
+        <WalkDirection walk={walk} onChange={key=>{setAtRoom(false);if (preview?.fromHall) setPreview({line:arrivalLine});walk.setDirection(key);}}/>
+        {preview ? <button type="button" className="room-overview" onClick={()=>{walk.setDirection(undefined);setPreview(null);}}>{t("plan.back")}</button> :
+          route && !model.landmarkOnly && <button type="button" className="room-overview" onClick={overview}>{t("guide.overview")}</button>}
         {alternate && <button type="button" onClick={()=>choose(alternate.id)}>
           {t("rooms.alternate",alternate)}
         </button>}
-        {suggestLift && <select className="exit-alternatives" aria-label={t("plan.liftExits")}
+        {!preview && suggestLift && <select className="exit-alternatives" aria-label={t("plan.liftExits")}
           value="" onChange={e=>choose(e.target.value)}>
           <option value="" disabled>{t("plan.findLift")}</option>
           {streetLifts.map(option)}
         </select>}
-        {nearby && <button type="button" onClick={()=>choose(nearby.id)}>{t("plan.showLift")}</button>}
+        {!preview && nearby && <button type="button" onClick={()=>choose(nearby.id)}>{t("plan.showLift")}</button>}
         {canRide && <button type="button" onClick={()=>ride.open(current)}>
           {t(ride.needsChoice?.(current) ? "diagram.choose" : "plan.ride")} <span aria-hidden="true">›</span>
         </button>}
-        {image && <a target="_blank" rel="noreferrer" href={import.meta.env.BASE_URL+image}>{t("plan.source")}</a>}
+        {image && <a target="_blank" rel="noreferrer" href={import.meta.env.BASE_URL+image}>{otherImage && otherImage!==image ?
+          t("boarding.sheet",{line:arrivalLine || line}) : t("plan.source")}</a>}
+        {otherImage && otherImage!==image && <a target="_blank" rel="noreferrer" href={import.meta.env.BASE_URL+otherImage}>
+          {t("boarding.sheet",{line:sheetLine})}</a>}
       </div>
       <small>{t(previewNote(model,route,journey,current),current)}</small>
     </div>

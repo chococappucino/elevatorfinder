@@ -3,6 +3,7 @@ import { useLanguage } from "./i18n/LanguageProvider.jsx";
 import { guideLayout } from "./stationGuides.js";
 import StationPlanViewer from "./StationPlanViewer.jsx";
 import { planFor } from "./stationPlans.js";
+import { arrivalExits } from "./roomRoutes.js";
 
 // A drawing can exist even when the installation list doesn't cover this
 // station. Let riders explore it without offering an unverified lift ride.
@@ -90,9 +91,11 @@ export default function StationPreview({ image, lift, selector, title, children,
     )}
     {dialog?.view==="plan" && plan && <StationPlanViewer plan={plan} station={name}
       line={journey?.fromLine || rail} toLine={journey?.toLine} startPoint={dialog.point}
-      close={close} ride={showRide} journey={journey} facilities={ride?.facilities}/>}
+      close={close} ride={showRide} journey={journey} facilities={ride?.facilities} fromHall={dialog.fromHall}/>}
     {dialog?.view==="ride" && ride?.render({
       close, startExit:dialog.exit, back:plan && (()=>setDialog({view:"plan",point:dialog.point})),
+      continueExit:plan && !journey?.departure && !journey?.nextStation && !journey?.toLine &&
+        arrivalExits(plan,rail,journey?.previousStation).length ? exit=>setDialog({view:"plan",point:"exit-"+exit,fromHall:true}) : undefined,
     })}
   </>;
 }

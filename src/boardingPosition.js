@@ -27,12 +27,17 @@ export function boardingPosition(leg, elevatorData = {}, { requireSnapshotAgreem
 
   const doors = new Set();
   let conflicting = false;
-  for (const facility of selected.facilities) {
+  // The direction selector returns copies with shortened locations for
+  // display. Read the original rows so shared signs and identity survive.
+  for (const facility of platform) {
     if (facility.operating !== true) continue;
     const signs = elevatorSigns(facility, { station, line });
     for (const sign of signs) {
+      if (sign.direction !== selected.direction) continue;
       if (requireSnapshotAgreement) {
-        const record = corroborated.find(item => item.facility.id === facility.id && item.line === line);
+        // Live elevator rows often lack an ID. stationElevators keeps the
+        // original object only when it matched exactly one inventory row.
+        const record = corroborated.find(item => item.facility === facility && item.line === line);
         const snapshotSign = record?.signs.find(item => item.direction === sign.direction);
         if (!snapshotSign || snapshotSign.conflict || snapshotSign.door !== sign.door) {
           conflicting = true;

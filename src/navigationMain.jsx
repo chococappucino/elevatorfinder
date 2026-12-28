@@ -12,6 +12,7 @@ import { LanguageProvider, useLanguage } from "./i18n/LanguageProvider.jsx";
 import { languages, suggestionName } from "./i18n/messages.js";
 import { useOnline, useWideLayout } from "./browserState.js";
 import InstallApp from "./InstallApp.jsx";
+import TravelerPicker from "./TravelerPicker.jsx";
 import SuggestionInput from "./SuggestionInput.jsx";
 import StationSearch from "./StationSearch.jsx";
 import StationTrip from "./StationTrip.jsx";
@@ -41,6 +42,7 @@ function Header() {
       </div>
       <div className="brand-name">{t("app.brand")}<span aria-hidden="true">.</span></div>
       <div className="header-tools">
+        <TravelerPicker compact/>
         <InstallApp />
         <select className="language-select" aria-label={t("app.language")} value={language} onChange={(event) => setLanguage(event.target.value)}>
           {Object.entries(languages).map(([code, { label }]) => <option key={code} value={code} lang={code}>{label}</option>)}

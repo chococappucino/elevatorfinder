@@ -9,6 +9,13 @@
 .plan-viewer .room-level { align-items: center; min-height: 44px; font-size: .86rem; font-weight: 700; padding-inline: .85rem; }
 .plan-viewer .guide-floors select { font-size: .85rem; max-width: 6.8rem; }
 .plan-viewer .guide-panel { min-inline-size: 0; }
+@media (max-height: 700px) and (orientation: portrait) {
+  .plan-viewer .guide-panel {
+    align-self: stretch;
+    max-height: calc(100dvh - 21.5rem);
+    overflow-y: auto;
+  }
+}
 .exit-rail {
   display: flex; gap: .45rem; align-items: center; margin: -.45rem 0 .55rem;
   padding-block-end: .22rem; border-block-end: 1px solid #d7e4dc;

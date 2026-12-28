@@ -98,7 +98,7 @@ export default function StationDirectory({ name, line, previousStation, paths = 
         <strong>{t("elevator.outage")}</strong> · {f.line && t("line.title",{line:f.line})+" · "}{label}
       </div>;
     })}
-    {showGuide && guides.length > 0 && <LiftGuide key={station+"-"+line} guides={guides}
+    {showGuide && guides.length > 0 && <LiftGuide key={station+"-"+line} guides={guides} facilities={facilities}
       journey={line ? {previousStation,fromLine:line} : undefined} />}
     {showGuide && !guides.length && station!=="혜화" && <PlanOnlyPreview station={station} line={line} />}
     {inventory.length > 0 && <ElevatorList station={station} records={inventory} remaining={remaining} />}

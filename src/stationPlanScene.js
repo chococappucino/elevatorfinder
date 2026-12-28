@@ -2,7 +2,7 @@ import * as T from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { planLifts } from "./stationPlans.js";
 import { roomsForStation } from "./nursingRooms.js";
-import { createTraveler, fadeMaterial, releaseRenderer } from "./stationMeshes.js";
+import { createTraveler, fadeMaterial, observeSceneSize, releaseRenderer } from "./stationMeshes.js";
 import { exitFloors, exitPoints, floorHeight, lineColors, visibleLabels } from "./stationWaypoints.js";
 import { buildEntrance, canopyOffset, streetLayout } from "./stationExits.js";
 import { roomEntrance } from "./roomRoutes.js";
@@ -185,14 +185,26 @@ function kiosk(box,x,y,z,type) {
   }
 }
 
-function gates(box,x,y,z,across) {
-  // Leave a wider central passage for the traveler.
-  for(const offset of [-1.5,-.7,.7,1.5]) {
+// Each route crosses at offset zero. Paired lanes have separate cabinets.
+export function gateOffsets(layout) {
+  return layout==="single" ? [-.7,.7] : layout==="pair" ? [-.7,.7,1.16,2.56] : [-1.5,-.7,.7,1.5];
+}
+
+function gates(box,x,y,z,across,layout) {
+  for(const offset of gateOffsets(layout)) {
     const cx=across ? x : x+offset, cz=across ? z+offset : z;
     box(edge,cx,y+.47,cz,across ? 1.14 : .38,.94,across ? .38 : 1.14);
     box(ink,cx,y+.99,cz,across ? 1.16 : .39,.1,across ? .39 : 1.16);
     box(0x8ef1aa,cx,y+1.08,cz,.24,.085,.24);
   }
+}
+
+function cardReader(box,x,y,z) {
+  box(ink,x,y+.055,z,.46,.11,.46);
+  box(edge,x,y+.49,z,.27,.78,.31);
+  box(ink,x,y+.96,z,.43,.16,.52);
+  box(0x70d9fc,x,y+1.06,z,.31,.04,.32);
+  box(cream,x,y+1.095,z,.21,.03,.13);
 }
 
 // One instanced draw for each floor or vertical connection, including steps,
@@ -272,7 +284,8 @@ export function buildPlan(parent,plan,focus) {
         tx===x ? 1.82 : Math.abs(tx-x)*.64/6,.14,tz===z ? 1.82 : Math.abs(tz-z)*.64/6);
     }
   }
-  for (const [floor,x,z,axis] of plan.gates) gates(group(floor),x,levels(floor),z,axis);
+  for (const [floor,x,z,axis,layout] of plan.gates) gates(group(floor),x,levels(floor),z,axis,layout);
+  for (const {floor,x,z} of Object.values(plan.exitReaders || {})) cardReader(group(floor),x,levels(floor),z);
   for (const {lower,upper,x,z,landings=[]} of lifts) {
     elevator(group(lower,upper),x,z,levels(lower),levels(upper),landings.map(levels),
       lower==="1F" || upper==="1F" ? levels("1F") : undefined);
@@ -337,7 +350,7 @@ export function showFloor(model,floor,activeLift,cutaway,exit) {
 }
 
 function placeY(plan,p) {
-  if (p.type==="reference") return floorHeight(plan,p.floor)+(p.kind==="gates" ? 1.1 : p.kind==="lift" ? 2.82 : roomHeight);
+  if (p.type==="reference") return floorHeight(plan,p.floor)+(p.kind==="gates" || p.kind==="reader" ? 1.1 : p.kind==="lift" ? 2.82 : roomHeight);
   return floorHeight(plan,p.floor)+(p.rise || 0)+(p.type==="platform" ? 1 : p.type==="room" ? roomHeight : 2.7);
 }
 
@@ -451,7 +464,6 @@ function disposeGroup(group) {
 export function createPlanScene(canvas,{plan,labels,fail,poster=false}) {
   const renderer=new T.WebGLRenderer({canvas,alpha:true,antialias:true});
   renderer.localClippingEnabled=true;
-  renderer.setPixelRatio(Math.min(devicePixelRatio,2));
   const scene=new T.Scene();
   scene.add(new T.HemisphereLight(0xffffff,0xb9d3d4,1.8));
   const sun=new T.DirectionalLight(0xfffbea,1.75);
@@ -462,7 +474,7 @@ export function createPlanScene(canvas,{plan,labels,fail,poster=false}) {
   const bounds=buildPlan(model,plan);
   let focusedEntrance;
   // The static room view and the route use the same doorway.
-  const {rider}=createTraveler(scene);
+  let {rider}=createTraveler(scene);
   const shadow=new T.Mesh(new T.CircleGeometry(.48,24),new T.MeshBasicMaterial({color:0x637576,transparent:true,opacity:.38}));
   shadow.rotation.x=-Math.PI/2;
   scene.add(shadow);
@@ -493,8 +505,9 @@ export function createPlanScene(canvas,{plan,labels,fail,poster=false}) {
     const floor=pose?.floor || selection.floor;
     const drawing=walk?.route.plan || plan;
     const candidates=[];
-    const pins=walk ? pose.showRoom ? [focus,reference].filter(Boolean) :
-      pose.showLift ? [pose.connecting ? walk.transferMarker : walk.marker] : [] :
+    const pins=walk ? pose.showRoom ? (walk.destination ? [walk.destination,walk.gate] : [focus,reference,walk.gate]).filter(Boolean) :
+      pose.connecting ? [walk.gate,walk.markers[pose.link]].filter(Boolean) :
+      pose.showLift ? [walk.reader,walk.gate,walk.marker].filter(Boolean) : [] :
       focus?.type==="between" ? [focus,...places.filter(p=>p.nearby===focus)] :
       focus?.hall ? [focus,reference].filter(Boolean) :
       reference ? [...places,reference] : places;
@@ -554,7 +567,7 @@ export function createPlanScene(canvas,{plan,labels,fail,poster=false}) {
     // All static batches in a plan share this material.
     fadeMaterial(levels.children[0].material,next.deckOpacity);
     pose=next;
-    ring.visible=pose.showRoom;
+    ring.visible=pose.showRoom && !route.exit && !route.board;
     fit();
   }
   function clearWalk() {
@@ -582,6 +595,11 @@ export function createPlanScene(canvas,{plan,labels,fail,poster=false}) {
   }
   function update(next) {
     clearWalk();
+    if (next.traveler && next.traveler!==rider.userData.traveler) {
+      scene.remove(rider);
+      disposeGroup(rider);
+      rider=createTraveler(scene,next.traveler).rider;
+    }
     selection={...next};
     measureReference();
     const entrance=next.focus?.hall ? next.focus.id : undefined;
@@ -623,9 +641,14 @@ export function createPlanScene(canvas,{plan,labels,fail,poster=false}) {
       if (tag) tag.hidden=false;
       const pin=(lift,floor)=>lift && {id:"walk-lift",type:"reference",kind:"lift",floor,
         x:lift.x,z:lift.z,width:(tag?.offsetWidth || 70)+6};
-      const moving=[route.lift,route.transfer?.lift].filter(Boolean);
+      const links=[route.via,route.transfer].filter(Boolean);
+      const moving=[route.lift,...links.map(l=>l.lift)].filter(Boolean);
       walk={group,levels,route,moving,marker:pin(route.lift,route.from),
-        transferMarker:pin(route.transfer?.lift,route.transfer?.floor),
+        destination:route.board && {id:"platform-"+route.board.line,type:"platform",line:route.board.line,
+          floor:route.to,x:route.approach.at(-1)[0],z:route.approach.at(-1)[1]},
+        gate:route.gate && {id:"walk-gate",type:"reference",kind:"gates",...route.gate,width:96},
+        reader:route.reader && {id:"walk-reader",type:"reference",kind:"reader",...route.reader,width:106},
+        markers:links.map(l=>pin(l.lift,l.floor)),
         cutaway:foregroundTrains(levels,route),
         animation:buildRoomWalk(group,route,next.focus)};
       manual=false;
@@ -648,13 +671,10 @@ export function createPlanScene(canvas,{plan,labels,fail,poster=false}) {
     if (pose) fit();
     else if (!controls.update()) render();
   }
-  const resize=new ResizeObserver(()=>{
-    width=canvas.clientWidth; height=canvas.clientHeight;
-    if (!width || !height) return;
-    renderer.setSize(width,height,false);
+  const resize=observeSceneSize(renderer,(w,h)=>{
+    width=w; height=h;
     fit();
   });
-  resize.observe(canvas);
   controls.addEventListener("start",interact);
   controls.addEventListener("change",render);
   canvas.addEventListener("webglcontextlost",fail);

@@ -42,6 +42,23 @@ test("opposite arrivals choose opposite platform signs", () => {
   assert.deepEqual(boardingPosition(leg(2, "건대입구", "성수"), records).doors, ["7-1"]);
 });
 
+test("Seongsu reports without IDs match their own inventory lift in either order", () => {
+  const right = lift("2", "건대입구 방면4-4", { section: "2F-3F" });
+  const left = lift("2", "뚝섬 방면7-1", { section: "2F-3F" });
+  const option = { requireSnapshotAgreement: true };
+  for (const rows of [[right,left],[left,right]]) {
+    for (const [from,door] of [["뚝섬","4-4"],["건대입구","7-1"]]) {
+      const position = boardingPosition(leg(2,from,"성수"),data("성수","2",...rows),option);
+      assert.equal(position.status,"candidate");
+      assert.deepEqual(position.doors,[door]);
+    }
+  }
+  const changed = { ...right, name:"성수 내부#2", location:"건대입구 방면5-1" };
+  const conflict = boardingPosition(leg(2,"뚝섬","성수"),data("성수","2",left,changed),option);
+  assert.equal(conflict.status,"conflict");
+  assert.deepEqual(conflict.doors,[]);
+});
+
 test("missing, closed, multiple and conflicting data never become a single recommendation", () => {
   const ride = leg(2, "뚝섬", "성수");
   assert.equal(boardingPosition(ride, {}).status, "missing");

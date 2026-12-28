@@ -264,7 +264,7 @@ export function guideLayout(lift) {
   return "indoor";
 }
 
-export function liftLabel(lift, sign, language, t) {
+export function liftLabel(lift, sign, language, t, {compact=false}={}) {
   if (sign) {
     const station = normalizeStationName(sign.direction);
     const english = englishDirection(station,lift.line);
@@ -273,6 +273,6 @@ export function liftLabel(lift, sign, language, t) {
   if (lift.exit) return t("guide.exit",{exit:lift.exit});
   const pair=sharedExits(lift.place);
   if (pair) return t(pair.near ? "diagram.nearPair" : "diagram.between",pair);
-  if (/방면/u.test(lift.place)) return t("elevator.directionUnverified");
+  if (/방면/u.test(lift.place)) return compact ? t("diagram.unverifiedLift",{id:lift.id}) : t("elevator.directionUnverified");
   return locationLabel(lift.place,language);
 }

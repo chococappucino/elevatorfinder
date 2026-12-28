@@ -1,5 +1,5 @@
 import * as T from "three";
-import { blocks, createTraveler, buildLift, fade, releaseRenderer, trailMaterials, trailLine } from "./stationMeshes.js";
+import { blocks, createTraveler, buildLift, fade, observeSceneSize, releaseRenderer, trailMaterials, trailLine } from "./stationMeshes.js";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { landingDistance, liftMotion } from "./liftMotion.js";
 
@@ -259,9 +259,9 @@ function markerTexture(kind) {
 }
 
 // A small traveler facing local +Z. Pose the limbs by distance, so pausing or
-// rotating the camera never advances the gait. Batch all pieces in one draw.
+// rotating the camera never advances the gait.
 function buildRider(scene) {
-  const {rider,step}=createTraveler(scene);
+  const {rider,step,rolling}=createTraveler(scene);
   const direction = new T.Vector3();
   return function place(visible, curve, progress, side, cabin, motion) {
     rider.visible = visible;
@@ -271,7 +271,7 @@ function buildRider(scene) {
     const parent = curve ? scene : cabin;
     if (rider.parent !== parent) parent.add(rider);
     const stride = curve ? Math.sin(progress * Math.PI * 10) : motion.stride;
-    const footY = .045 + .025*stride*stride;
+    const footY = .045 + (rolling ? 0 : .025*stride*stride);
     if (curve) {
       curve.getPointAt(progress, rider.position);
       curve.getTangentAt(progress, direction);
@@ -283,7 +283,7 @@ function buildRider(scene) {
       rider.rotation.y = Math.PI*(motion.turn-1);
       rider.position.set(0,footY,motion.distance);
     }
-    step(stride);
+    step(stride,curve ? curve.getLength()*progress : motion.distance);
     return rider;
   };
 }
@@ -429,7 +429,6 @@ export function frameStation(camera, target, width, heightPx, layout, state, ris
 
 export function createStationScene(canvas, {label, fail, pick, layout = "street", levels, inset}) {
   const renderer = new T.WebGLRenderer({canvas, alpha:true, antialias:true});
-  renderer.setPixelRatio(Math.min(devicePixelRatio, 1.75));
   const scene = new T.Scene();
   scene.add(new T.HemisphereLight(0xffffff,0xb4cecb,2.12));
   const sun = new T.DirectionalLight(0xfff9e9,2.1);
@@ -508,12 +507,10 @@ export function createStationScene(canvas, {label, fail, pick, layout = "street"
     // A camera change already renders via OrbitControls' change event.
     if (!controls.update()) draw();
   }
-  const resize = new ResizeObserver(() => {
-    width = canvas.clientWidth; heightPx = canvas.clientHeight;
-    if (width && heightPx) renderer.setSize(width,heightPx,false);
+  const resize = observeSceneSize(renderer,(w,h) => {
+    width = w; heightPx = h;
     fit();
-  });
-  resize.observe(canvas);
+  },1.75);
   function interact() { manual = true; }
   controls.addEventListener("start", interact);
   controls.addEventListener("change", draw);

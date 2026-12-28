@@ -5,7 +5,29 @@ import { buildStation, buildStreet, buildWaypoints, frameStation, onLandmarkTap 
 import { landingDistance, liftMotion } from "./liftMotion.js";
 import { stationPlans } from "./stationPlans.js";
 import { buildPlan, showFloor } from "./stationPlanScene.js";
-import { releaseRenderer } from "./stationMeshes.js";
+import { observeSceneSize, releaseRenderer } from "./stationMeshes.js";
+
+test("the Seongsu gate cue and phone rotation reframe without clearing the WebGL buffer",()=>{
+  const buffers=[],frames=[];
+  let notify;
+  class ResizeObserver {
+    constructor(fn) { notify=fn; }
+    observe(node) { assert.equal(node,canvas); }
+  }
+  const view={devicePixelRatio:3,ResizeObserver};
+  const canvas={ownerDocument:{defaultView:view},clientWidth:0,clientHeight:0};
+  observeSceneSize({domElement:canvas,setDrawingBufferSize:(...dims)=>buffers.push(dims)},
+    (...size)=>frames.push(size));
+  notify();
+  const sizes=[[390,531],[390,509],[390,531],[520,285]];
+  for (const [width,height] of sizes) {
+    canvas.clientWidth=width;
+    canvas.clientHeight=height;
+    notify();
+  }
+  assert.deepEqual(buffers,[[390,531,2]]);
+  assert.deepEqual(frames,sizes);
+});
 
 test("closing a viewer releases its WebGL context without invalidating a canvas still in use",()=>{
   for (const [isConnected,lost] of [[false,false],[true,false],[false,true]]) {

@@ -38,13 +38,14 @@ const seongsu = {
   floors:["1F","2F","3F"], angle:.55, height:10,
   platforms:[{line:"2",floor:"3F",x:0,z:0,length:46,shape:"doubleIsland"}],
   halls:{
-    "1F":[[0,0,47,18.5]],
+    "1F":[[0,0,47,18.5],[-11.8,12.5,2.8,10],[-14,16.5,4,2]],
     "2F":[[0,0,46,11],[-17,0,10,15],[16,0,12,15],[-10,0,3.6,17]],
   },
   stairs:[-3.5,3.5].flatMap(z=>[
     ["2F","3F",-20,z,-15,z],["2F","3F",20,z,15,z],
   ]),
-  gates:[["2F",-17,0,true],["2F",17,0,true],["2F",3.5,0,true]],
+  // Each platform elevator has its own short row facing the central passage.
+  gates:[["2F",-17,0,true],["2F",17,0,true],["2F",1.84,1.8,false,"single"],["2F",1.84,-1.8,false,"single"]],
   exits:[
     ["1",-14,-7.5,-14,-13.5],["2",17,-7.5,17,-13.5],["3",17,7.5,17,13.5],["4",-14,7.5,-14,13.5],
   ],
@@ -119,7 +120,8 @@ const seoul = {
     ["B2","B1",-27,12,-24,12],["B2","B1",-16,12,-19,12],
     ["B2","B1",-10,12,-7,12],["B2","B1",1,12,4,12],
   ],
-  gates:[["B1",3.35,-10,true],["B1",12,-10,true],["B1",25,-10,true],["B1",-14,12,true]],
+  gates:[["B1",3.35,-10,true],["B1",12,-10,true],["B1",25,-10,true],["B1",-14,12,true],
+    ["B1",-23.86,14]],
   exits:[
     ["1",-2,-14,-2,-20],["2",8.5,-18.5,8.5,-24.5],["3",32,-16,38,-16],["4",32,-3,38,-3],
     ["5",28,-6,28,-0.5],["6",23,-0.5,23,-6],["7",27.5,2,33.5,2],["8",26.5,7.5,32.5,7.5],
@@ -134,7 +136,7 @@ const seoul = {
   },
   sidewalks:[["7","8"]],
   lifts:[["1","내부#1",15,-10],["1","외부#1",10,-16.8],["1","외부#2",31,-5.4],
-    ["1","외부#3",29.3,-15.5],["4","내부#1",-21.5,12],["4","외부#1",-23,16]],
+    ["1","외부#3",29.3,-15.5],["4","내부#1",-21.5,12],["4","외부#1",-22.3,16]],
   rooms:[["4","B1",-18.95,13.9]],
   offices:[["B1",10,-12.35],["B1",-15.95,13.9]],
   restrooms:[["B1",18,-12.4],["B1",-18.95,9.8],["B1",-6,14]],
@@ -159,7 +161,7 @@ const cityhall = {
     ["B2","B1",11,1,11,-3],["B2","B1",11,20,11,24],
     ...[-2,4,9,17,23].map(z=>["B3","B2",11,z,11,z<15?z+3:z-3]),
   ],
-  gates:[["B1",-24,-10,true],["B1",-7,-10,true],["B2",11.7,8.35]],
+  gates:[["B1",-24,-10,true],["B1",-7,-10,true],["B1",11,16],["B2",11.7,8.35]],
   exits:[
     ["1",-2.5,-3.5,-2.5,2.5],["2",-17,-3.5,-17,2.5],["3",-26,-0.5,-26,5.5],["4",-32,-10,-38,-10],
     ["5",-27,-19.5,-27,-25.5],["6",0,-17.5,0,-23.5],["7",5,-17.5,5,-23.5],["8",14.5,-6,20.5,-6],
@@ -191,7 +193,7 @@ const dongdaemun = {
     ["B3","B2",-14,4,-14,0],["B3","B2",-14,13,-14,17],
     ["B2","B1",-13,0,-13,4],["B2","B1",-13,17,-13,13],
   ],
-  gates:[["B1",5,-12,true],["B1",23,-12,true],["B1",-13,12]],
+  gates:[["B1",5,-12,true],["B1",23,-12,true],["B1",-13,12],["B1",-14.54,6.5,true]],
   exits:[
     ["1",1,-18.7,1,-24.7],["2",24,-21,24,-27],["3",27.8,-21,27.8,-27],["4",31.5,-8,37.5,-8],
     ["5",26,-2.5,26,3.5],["6",3,-5.3,3,0.7],["7",-8,14,-2,14],["8",-11,18.5,-11,24.5],
@@ -199,7 +201,7 @@ const dongdaemun = {
   ],
   sidewalks:[["2","3"]],
   lifts:[["1","내부#1",-5,-6.7],["1","내부#2",-5,-17.3],["1","외부#1",.4,-9.2],
-    ["4","내부#1",-13,8],["4","외부#1",-16,5]],
+    ["4","내부#1",-13,8],["4","외부#1",-16.08,5]],
   rooms:[["1","B1",13,-13.8]], offices:[["B1",16,-13.8],["B2",-15.8,8]],
   restrooms:[["B1",27,-11],["B2",-12,11]],
 };
@@ -225,6 +227,11 @@ const jamsil = {
     ["B2","B1",10,7,7,7],["B2","B1",29,7,33,7],
   ],
   gates:[["B1",-26,-6,true],["B1",-9,-6,true],["B2",19,7,true],["B2",24,7,true]],
+  // Exit readers are beside the platform doors, before the ride to B1.
+  exitReaders:{
+    "8|1":{floor:"B3",x:26.8,z:.92},
+    "8|2":{floor:"B3",x:26.8,z:11.52},
+  },
   exits:[
     ["1",-1,4,-1,10],["2",-10,3.5,-10,9.5],["2-1",-15,3.5,-15,9.5],["3",-26,4,-26,10],
     ["4",-35,2,-35,8],["5",-35,-14,-35,-20],["6",-31,-14,-31,-20],["7",-24,-14,-24,-20],
@@ -261,14 +268,17 @@ const gangnam = {
 
 const gangbyeon = {
   id:"gangbyeon",station:"강변",files:{2:"gangbyeon-line2"},
+  exitApproachOnly:true,
   floors:["1F","2F"], angle:-.6,height:11,
   platforms:[{line:"2",floor:"2F",x:0,z:0,length:45,shape:"sides"}],
-  halls:{"1F":[[0,0,34,15],[-7,0,4,18],[8,0,4,18]]},
+  halls:{"1F":[[0,0,34,15],[-7,0,4,16],[8,0,4,16]]},
   stairs:[-5.3,5.3].flatMap(z=>[
     ["1F","2F",-14,z,-17,z],["1F","2F",-7,z,-3,z],["1F","2F",16,z,12,z],
   ]),
   gates:[["1F",-9,0,true],["1F",11,0,true]],
-  exits:[["1",-7,-8,-7,-12],["2",8,-8,8,-12],["3",8,8,8,12],["4",-7,8,-7,12]],
+  // Short flights on the 1F sheet. The drop is schematic.
+  exits:[["1",-7,-8,-7,-12],["2",8,-8,8,-12],["3",8,8,8,12],["4",-7,8,-7,12]]
+    .map(exit=>[...exit,"1F","1F",-.8]),
   lifts:[["2","내부#1",-11.8,5.3],["2","내부#2",-11.8,-5.3]],
   rooms:[["2","1F",11.5,-4.4]],offices:[["1F",2,5]],restrooms:[["1F",1,-3]],
 };
@@ -350,11 +360,14 @@ const sangwangsimni = {
     ["B2","B1",12,z,15,z],["B2","B1",20,z,17,z]]),
   gates:[["B1",-11,0,true],["B1",6,0,true]],
   exits:[
-    ["1",4,9,4,15],["1-1",-1.5,9,-1.5,15],["2",-16.5,9.5,-16.5,15.5],["3",-20,9.5,-20,15.5],
+    ["1",4,9,4,15],["1-1",-1.5,9,-1.5,12,"B1","B1"],["2",-16.5,9.5,-16.5,15.5],["3",-20,9.5,-20,15.5],
     ["4",-18,-9.5,-18,-15.5],["5",-1.5,-9,-1.5,-15],["6",2.5,-9,2.5,-15],
   ],
-  sidewalks:[["1","1-1"],["2","3"],["5","6"]],
-  lifts:[["2","내부#1",-8.6,-5.3],["2","내부#2",-8.6,5.3],["2","외부#1",-1.5,7.5]],
+  sidewalks:[["2","3"],["5","6"]],
+  // The section puts the street shaft on the 2/3 side. The 1-1 label
+  // on B1 is a direction, not a second shaft or a surveyed sidewalk.
+  exitDetails:{"1-1":{passage:"direction"}},
+  lifts:[["2","내부#1",-8.6,-5.3],["2","내부#2",-8.6,5.3],["2","외부#1",-15.9,7.5]],
   rooms:[],offices:[["B1",-5,1.9]],restrooms:[["B1",-4,-7.4]],
 };
 
@@ -376,7 +389,7 @@ const wangsimni = {
     ["B2","B1",7,z,10,z],["B2","B1",14,z,11,z],["B2","B1",17,z,20,z]]),
     ["B5","B4",6,7.7,2,7.7],["B5","B4",6,18.3,2,18.3],["B4","B2",-6,9,-6,5],
     ["B1","2F",10,-8,10,-12],["B1","2F",19,-14,19,-10]],
-  gates:[["B1",-12,0,true],["B1",7,0,true],["B1",17,-7],["B4",0,12],["2F",15,-10]],
+  gates:[["B1",-12,0,true],["B1",7,0,true],["B1",17,-7],["2F",15,-10]],
   exits:[
     ["1",-29,-6.5,-29,-12.5],["2",-25,-6.5,-25,-12.5],["3",-20,-1,-20,-7],["4",-10,-9,-10,-15],
     ["5",0,-10,0,-16],["6",28.5,1,34.5,1],["6-1",2,7,2,13],["7",-24,6.5,-24,12.5],
@@ -442,12 +455,12 @@ const dogok = {
   stairs:[...[-5.3,5.3].flatMap(z=>[["B4","B2",-13,z,-9,z],["B4","B2",14,z,10,z],
     ["B2","B1",-7,z,-4,z],["B2","B1",6,z,3,z]]),
     ["B3","B2",0,7,0,11],["B3","B2",0,-7,0,-11]],
-  gates:[["B1",0,-6],["B2",-3,0,true],["B2",0,7]],
+  gates:[["B1",0,-6],["B2",-3,0,true],["B2",0,7],["B4",1.7,-5.3,true,"single"]],
   exits:[
     ["1",-2,-12,-2,-18],["2",2,-12,2,-18],["3",2,12,2,18],["4",-2,12,-2,18],
   ],
   sidewalks:[["1","2"],["3","4"]],
-  lifts:[],connections:[["B4","B2",-5.7,5.3],["B4","1F",5.8,-5.3]],
+  lifts:[],connections:[["B4","B2",-5.7,5.3],["B4","1F",5.8,-5.3]],streetFrom:"B4",
   rooms:[["3","B2",4.2,2.6]],offices:[["B2",5,-.7]],restrooms:[["B2",-7,-1],["B1",0,4]],
 };
 
@@ -464,13 +477,25 @@ export function planImage(station,line) {
   return id && "station-maps/"+id+".jpg";
 }
 
+// Keep the equipment record intact for matching live reports. Only the
+// displayed landings use the numbering on the station sheet.
+function withMapLevels(record,mapLevels) {
+  return mapLevels ? {...record,lower:mapLevels[0],upper:mapLevels.at(-1),
+    levels:mapLevels.join(" ↔ "),mapLevels} : record;
+}
+
+export function mapGuide(record) {
+  const plan=planFor(record.station,record.line);
+  const shaft=plan?.lifts.find(([line,id])=>line===record.line && id===record.id);
+  return withMapLevels(record,shaft?.[5]);
+}
+
 export function planLifts(plan) {
   const { records } = stationElevators(plan.station);
   return plan.lifts.map(([line,id,x,z,mapExit,mapLevels])=>{
     const match = records.find(record=>record.line===line && record.id===id);
     if (!match) return;
-    const mapped=mapLevels && {lower:mapLevels[0],upper:mapLevels[1],levels:mapLevels.join(" ↔ "),mapLevels};
     const landings=plan.landings?.[line+"|"+id];
-    return {...match,...mapped,x,z,mapExit,landings};
+    return {...withMapLevels(match,mapLevels),x,z,mapExit,landings};
   }).filter(Boolean);
 }

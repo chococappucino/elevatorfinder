@@ -12,6 +12,33 @@ const includes=(rectangles,x,z)=>rectangles?.some(([cx,cz,w,d])=>Math.abs(cx-x)<
 const hasFile=path=>existsSync(new URL("../public/"+path,import.meta.url));
 const places=station=>waypointsFor(planFor(station));
 
+test("the reader label clears the traveler and controls on a short screen",()=>{
+  const traveler={left:160,top:131,radius:13};
+  for (const left of [151,169]) {
+    const reader={id:"walk-reader",kind:"reader",type:"reference",width:106,left,top:118};
+    const [label]=visibleLabels([reader],320,262,"exit-2",traveler);
+    assert.ok(label);
+    assert.ok(label.top>=78 && label.top<=262-76);
+    assert.ok(label.left>=53 && label.left<=320-53);
+    assert.ok(Math.abs(label.left-traveler.left)>=53+traveler.radius);
+    assert.equal(Math.sign(label.left-traveler.left),Math.sign(left-traveler.left));
+  }
+});
+
+test("fare gates clear elevator shafts, including connections without equipment IDs",()=>{
+  for (const plan of stationPlans) {
+    const shafts=[...planLifts(plan),...(plan.connections || []).map(([lower,upper,x,z])=>({lower,upper,x,z}))];
+    for (const [floor,x,z,across] of plan.gates) {
+      for (const shaft of shafts) {
+        const levels=plan.floors.slice(plan.floors.indexOf(shaft.lower),plan.floors.indexOf(shaft.upper)+1);
+        if (!levels.includes(floor)) continue;
+        const dx=Math.abs(x-shaft.x),dz=Math.abs(z-shaft.z);
+        assert.ok(dx>=(across ? 1.53 : 2.65) || dz>=(across ? 2.65 : 1.53),plan.id+" "+floor);
+      }
+    }
+  }
+});
+
 test("station sheets, preview images and signs agree for each mapped line",()=>{
   const en=createTranslator("en"), ko=createTranslator("ko");
   assert.equal(new Set(stationPlans.map(p=>p.id)).size,25);

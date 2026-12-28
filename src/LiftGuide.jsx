@@ -1,8 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import { useLanguage } from "./i18n/LanguageProvider.jsx";
+import TravelerPicker, { useTraveler } from "./TravelerPicker.jsx";
 import { rideMs, walkMs } from "./liftMotion.js";
 import { guideChoices, guideLayout, liftLabel, startsDown, preferredLift } from "./stationGuides.js";
-import { planFor } from "./stationPlans.js";
+import { mapGuide, planFor } from "./stationPlans.js";
+import { arrivalLifts, roomRideBlocked } from "./roomRoutes.js";
+import { waypointsFor } from "./stationWaypoints.js";
 import StationPreview, { BackToPlan, StationPoster } from "./StationPreview.jsx";
 import "./stationGuide.css";
 
@@ -18,7 +21,7 @@ function LiftPicker({choices, lift, onSelect,preferred}) {
   const {t,language} = useLanguage();
   const lines = [...new Set(choices.map(option=>option.line))];
   const options = choices.filter(option=>option.line === lift.line);
-  const labels = options.map(option=>liftLabel(option,option.sign,language,t));
+  const labels = options.map(option=>liftLabel(option,option.sign,language,t,{compact:true}));
   return <div className="briefing-direction lift-picker">
     {lines.length > 1 ?
       <select className="line-choice" aria-label={t("diagram.line")} value={lift.line}
@@ -34,10 +37,10 @@ function LiftPicker({choices, lift, onSelect,preferred}) {
   </div>;
 }
 
-export default function LiftGuide({guides,journey}) {
+export default function LiftGuide({guides,journey,facilities}) {
   const {t,language} = useLanguage();
   const [selected,setSelected] = useState(null);
-  const choices = guideChoices(guides);
+  const choices = guideChoices(guides.map(mapGuide));
   const defaultLine=journey?.toLine || journey?.fromLine || guides[0].line;
   const preferred=line=>preferredLift(choices,line,journey);
   const initial = preferred(defaultLine) || preferred(guides[0].line);
@@ -57,13 +60,15 @@ export default function LiftGuide({guides,journey}) {
   }
   const title = language === "en" && lift.english || t("station.title",{station:lift.station});
   const ride={
-    facilities:guides.map(g=>g.facility).filter(Boolean),
+    // An unassigned outage can still rule out a mapped onward ride.
+    facilities:facilities ?? guides.map(g=>g.facility).filter(Boolean),
     target:lift.sign && !caution ? {line:lift.line,id:lift.id,door:lift.sign.door,outage:lift.facility?.operating===false} : undefined,
     outage:place=>choiceFor(place)?.facility?.operating===false,
     canPlay:place=>!!choiceFor(place),
     needsChoice:place=>!!cautionFor(choiceFor(place) || {}),
     select:place=>setSelected(choiceFor(place)),
-    render:({back,close})=><LiftDialog lift={lift} title={title} close={close} back={back} selector={selector} journey={journey}/>,
+    render:({back,close,continueExit})=><LiftDialog lift={lift} title={title} close={close} back={back} selector={selector}
+      journey={journey} continueExit={continueExit && {open:continueExit,facilities:ride.facilities}}/>,
   };
   const status = lift.facility?.operating === true ? "working" : lift.facility?.operating === false ? "outage" : "unknown";
   return <>
@@ -79,25 +84,26 @@ export default function LiftGuide({guides,journey}) {
   </>;
 }
 
-function LiftDialog({lift,title,close,back,selector,journey}) {
+function LiftDialog({lift,title,close,back,selector,journey,continueExit}) {
   const {t} = useLanguage();
   const dialog = useRef(null);
   useEffect(()=>{dialog.current.showModal();},[]);
   return <dialog ref={dialog} className="station-viewer lift-viewer" aria-label={title} onCancel={close}>
     <header><BackToPlan back={back}/><strong>{title}</strong><button type="button" aria-label={t("guide.close")} onClick={close}>×</button></header>
-    <div className="lift-select">{selector}</div>
-    {cautionFor(lift) ? <><div className="guide-stage">
+    {cautionFor(lift) ? <><div className="lift-select">{selector}</div><div className="guide-stage">
       <div className="lift-still"><StationPoster lift={lift} image={back ? "plan-"+planFor(lift.station,lift.line).id : undefined}/></div>
     </div><p className="guide-panel">{t(cautionFor(lift))}</p></>
-      : <LiftRide key={lift.key} lift={lift} journey={journey} />}
+      : <LiftRide key={lift.key} lift={lift} journey={journey} selector={selector} continueExit={continueExit}/>}
   </dialog>;
 }
 
-function LiftRide({lift,journey}) {
+function LiftRide({lift,journey,selector,continueExit}) {
   const {t} = useLanguage();
+  const traveler=useTraveler();
   const canvas = useRef(null), scene = useRef(null), time = useRef(0);
   const lower = useRef(null), upper = useRef(null);
-  const [ready,setReady] = useState(false);
+  const [loadedTraveler,setLoadedTraveler] = useState(null);
+  const ready = loadedTraveler===traveler;
   const [failed,setFailed] = useState(false);
   const [playing,setPlaying] = useState(()=>!matchMedia("(prefers-reduced-motion: reduce)").matches);
   const [speed,setSpeed] = useState(1);
@@ -107,6 +113,13 @@ function LiftRide({lift,journey}) {
     planFor(lift.station,lift.line)?.platforms.find(p=>p.line===lift.line)?.floor));
   const [stage,setStage] = useState(0);
   const [from,to] = descending ? [lift.upper,lift.lower] : [lift.lower,lift.upper];
+  // Resume on this exact landing after the platform ride. Entry and
+  // transfer rides never prompt the traveler to tap out.
+  const plan=continueExit && !outage && lift.sign && planFor(lift.station,lift.line);
+  const reader=plan?.exitReaders?.[lift.line+"|"+lift.id];
+  const onward=stage===2 && plan && waypointsFor(plan).filter(p=>p.exit &&
+    arrivalLifts(plan,p,continueExit.facilities,lift.line,journey?.previousStation)
+      .some(l=>l.id===lift.id && l.from===from && (l.transfer?.floor || l.to)===to && !roomRideBlocked(l)));
   const pause = ()=>setPlaying(false);
   useEffect(()=>{
     let cancelled = false;
@@ -116,7 +129,7 @@ function LiftRide({lift,journey}) {
       scene.current = createStationScene(canvas.current,{
         fail, layout, levels:{lower:lower.current, upper:upper.current},
       });
-      setReady(true);
+      setLoadedTraveler(traveler);
     }).catch(fail);
     document.addEventListener("visibilitychange",pause);
     return ()=>{
@@ -124,7 +137,7 @@ function LiftRide({lift,journey}) {
       document.removeEventListener("visibilitychange",pause);
       scene.current?.dispose();
     };
-  },[layout]);
+  },[layout,traveler]);
   useEffect(()=>{
     if (!ready || failed) return;
     let frame, last;
@@ -150,6 +163,7 @@ function LiftRide({lift,journey}) {
   }
   const adjust = action=>scene.current?.adjust(action);
   return <>
+    <div className="lift-select">{selector}<TravelerPicker compact onOpen={pause}/></div>
     {!outage && <nav className="ride-stepper" aria-label={t("guide.steps")}>
       {["walk","lift","arrive"].map((step,index)=><button type="button" key={step}
         aria-current={stage===index ? "step" : undefined} onClick={()=>seek(index)}>
@@ -157,7 +171,7 @@ function LiftRide({lift,journey}) {
       </button>)}
     </nav>}
     <div className="guide-stage">
-      <canvas ref={canvas} hidden={failed} tabIndex={0} aria-label={t("diagram.controls")} onKeyDown={e=>{
+      <canvas ref={canvas} data-traveler={traveler} hidden={failed} tabIndex={0} aria-label={t("diagram.controls")} onKeyDown={e=>{
         const action = {ArrowLeft:"left",ArrowRight:"right","+":1.25,"=":1.25,"-":.8}[e.key];
         if (action) { e.preventDefault(); adjust(action); }
       }}/>
@@ -192,9 +206,14 @@ function LiftRide({lift,journey}) {
         {[failed && lift.levels,lift.sign && !outage && t("guide.boardAt",lift.sign)].filter(Boolean).join(" · ")}
       </strong>}
       <p role="status" className={outage?"guide-status outage":undefined}>
-        {t(outage?"guide.outage":stage===2?"diagram.end":stage===1?"diagram.ride":"diagram.start",{from,to})}
+        {t(outage?"guide.outage":stage===2?"diagram.end":stage===1?"diagram.ride":
+          reader?.floor===from?"diagram.exitReader":"diagram.start",{from,to})}
       </p>
-      <small>{t("diagram.note")}</small>
+      {onward?.length>0 && <div className="plan-actions">{onward.map(p=>
+        <button key={p.id} type="button" onClick={()=>continueExit.open(p.exit)}>
+          {t("arrival.continue",{destination:t("guide.exit",p)})}
+        </button>)}</div>}
+      <small>{t(lift.mapLevels ? "rooms.mapLevels" : "diagram.note")}</small>
     </div>
   </>;
 }
