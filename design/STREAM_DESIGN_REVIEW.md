@@ -48,7 +48,7 @@ These are conceptual mockups. Example copy, station detail, service status, and 
 
 ## Pull requests checked on 2026-12-24
 
-- [#2 — fix: abort old searches](https://github.com/chococappucino/elevatorfinder/pull/2): open, not a draft, and GitHub reports it as mergeable. SputNikPlop says it is ready. It changes `src/navigationMain.jsx` with a substantial route-search refactor as well as request cancellation. It has **not** been merged or fully tested against the current app in this review.
+- [#2 — fix: abort old searches](https://github.com/chococappucino/elevatorfinder/pull/2): open, not a draft, and GitHub reports it as mergeable. It changes `src/navigationMain.jsx` with a substantial route-search refactor. The original PR merged locally, passed 137 existing tests, and built. A focused UI test then found that the submit button stayed disabled during an unfinished search, so the replacement search could not be started. A corrected version, with the regression test included in the regular suite, is saved on the [tested fix branch](https://github.com/chococappucino/elevatorfinder/tree/review/pr2-tested-fix); 138 tests and the build pass there. **Neither version has been merged into the live app.**
 - [#6 — interactive 3D elevator guide for Hyehwa](https://github.com/chococappucino/elevatorfinder/pull/6): open draft; GitHub reports merge conflicts. Its branch is older than the current 3D work. Do not merge without reconciling it with `main`.
 - [#7 — station guidance and amenities](https://github.com/chococappucino/elevatorfinder/pull/7): open draft; GitHub reports merge conflicts. Its description says live amenity data still needs verification. Do not merge without reviewing current overlap and validating its data.
 
