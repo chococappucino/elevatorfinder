@@ -1,39 +1,22 @@
 .journey-launch {
-  display:grid;
-  grid-template-columns:minmax(0,1fr) auto;
-  align-items:end;
-  gap:.8rem 1.4rem;
-  border-block:1px solid var(--line);
-  padding-block:.9rem;
-  margin-block:0 1.1rem;
+  display:grid; gap:.65rem;
+  margin-block:.5rem 1.1rem;
 }
-.journey-endpoints { display:grid; grid-template-columns:minmax(0,1fr) auto minmax(0,1fr) minmax(9rem,auto); align-items:end; gap:.8rem; }
-.journey-endpoints > svg { margin-bottom:.86rem; color:var(--muted); }
-.journey-endpoint { display:grid; gap:.32rem; min-width:0; }
-.journey-endpoint > span { font-size:.84rem; font-weight:650; color:var(--muted); }
-.journey-endpoint select, .journey-endpoint strong {
-  min-width:0; min-height:46px; border:1px solid #b2cabb; background:var(--surface);
-  border-radius:.65rem; font-weight:700; padding:.45rem .62rem; color:var(--ink); text-overflow:ellipsis;
-}
-.journey-endpoint strong { display:flex; align-items:center; font-size:.84rem; color:var(--muted); }
 .journey-open {
   display:flex; align-items:center; justify-content:center; gap:.55rem;
-  background:var(--accent); color:white; border:0; border-radius:.7rem;
-  font-weight:750; padding:.75rem 1.15rem; min-height:46px; line-height:1.25;
+  background:var(--accent); color:#fff; border:1px solid var(--accent); border-radius:.8rem;
+  font-weight:800; padding:.85rem 1.15rem; min-height:54px; line-height:1.25;
 }
-.journey-open:hover, .journey-viewer .journey-play:hover { background:var(--accent-hover); }
+.journey-open:hover { background:var(--accent-hover); }
+.journey-viewer .journey-play:hover { background:var(--accent-hover); }
+.journey-choices { display:grid; grid-template-columns:minmax(0,1fr); gap:.5rem; }
+.journey-choices button { min-width:0; cursor:pointer; }
+.journey-example-note { color:var(--muted); font-size:.78rem; line-height:1.4; }
+.journey-choices button:disabled { opacity:.55; cursor:default; }
 .journey-warnings { grid-column:1 / -1; list-style:none; padding:0; margin:0; font-size:.88rem; color:#8b370f; font-weight:650; }
 .journey-warnings li::before { content:"!"; display:inline-grid; place-items:center; margin-right:.4rem; font-size:.8rem;
   width:1rem; height:1rem; border:1px solid; border-radius:50%; }
-@media(max-width:860px) {
-  .journey-launch { grid-template-columns:minmax(0,1fr); }
-  .journey-endpoints { gap:.48rem; }
-  .journey-warnings { grid-row:2; }
-}
-@media(max-width:590px) {
-  .journey-endpoints { grid-template-columns:minmax(0,1fr) auto minmax(0,1fr); }
-  .journey-endpoints .traveler-picker { grid-column:1 / -1; margin-top:.2rem; }
-}
+@media(max-width:590px) { .journey-choices button { font-size:.92rem; } }
 .station-viewer.plan-viewer.journey-viewer[open] {
   grid-template-rows:auto auto minmax(0,1fr) auto;
   grid-template-columns:minmax(0,1fr);

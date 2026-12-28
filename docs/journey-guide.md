@@ -2,9 +2,11 @@
 
 ## Preview a trip
 
-Open **Station to station**, search for your stations and choose **Show station guide**. The entrance and exit selectors at the top of the results list only the modeled paths that fit the trip. Choose **Preview journey in 3D**. In Korean, the corresponding buttons are **역에서 역까지**, **역간 안내 보기** and **전체 여정 3D로 보기**.
+Open **Station routes** (역간 길찾기), search for your stations and choose **Show station guide**. The result immediately shows the complete route steps in one vertical page, including reported street-level elevator exits at the departure and arrival stations. **Preview journey in 3D** opens a moving example using one mapped entrance and exit.
 
-Select the traveler portrait in the app header, next to the exit selectors or in a 3D viewer. The default traveler pushes a stroller. Choose **Wheelchair**, **Suitcase** or **Walking** to change the figure. The preview pauses at the same step. Press **Play** to continue. The choice applies to all 3D guides and is stored on this device when local storage is available. It does not change the route, check clearances or certify accessibility.
+The route page shows the original start, ride, transfer and arrival cards in one vertical scroll, including the recorded arrival elevator position, signs, street elevators and map links. **Route checks** opens the separate data-confidence overlay; it does not certify a continuous step-free trip.
+
+Select the traveler portrait in the 3D viewer. The default traveler pushes a stroller. Choose **Wheelchair**, **Suitcase** or **Walking** to change the figure. The preview pauses at the same step. Press **Play** to continue. The choice applies to all 3D guides and is stored on this device when local storage is available. It does not change the route, check clearances or certify accessibility.
 
 - On a direct trip, the guide connects the departure walk, the train ride and the arrival walk. Each additional subway leg adds a transfer section and another ride.
 - On the boarding platform, **Here** marks the elevator near the departure train. A second cue identifies the elevator near the arrival platform. It only shows a car and door when the direction, open lift report and inventory agree. Train layouts may vary. At Cheonggu, two Line 5 directions are recorded under Line 6, so the walk omits those door numbers.

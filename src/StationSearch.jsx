@@ -291,10 +291,14 @@ export default function StationSearch({ online }) {
 
   return (
     <section className="station-search" aria-label={t("station.searchLabel")}>
-      <form className="station-search-card" onSubmit={search}>
-        <h1>{t("station.searchMode")}</h1>
-        <label htmlFor="station-name">{t("station.nameLabel")}</label>
-        <div className="station-search-input">
+      <form className="station-search-card finder-form" onSubmit={search}>
+        <div className="finder-heading">
+          <h1>{t("station.searchMode")}</h1>
+          <p>{t("station.searchHelp")}</p>
+        </div>
+        <div className="finder-body">
+          <label htmlFor="station-name">{t("station.nameLabel")}</label>
+          <div className="station-search-input">
           <SuggestionInput
             id="station-name"
             type="station"
@@ -318,8 +322,8 @@ export default function StationSearch({ online }) {
             onMouseDown={event => event.preventDefault()}>
             {t(busy ? "station.searching" : "station.search")}
           </button>
+          </div>
         </div>
-        <p>{t("station.searchHelp")}</p>
       </form>
 
       {savedStations.length > 0 && (

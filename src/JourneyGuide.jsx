@@ -4,7 +4,6 @@ import { useLanguage } from "./i18n/LanguageProvider.jsx";
 import { stationLabel } from "./stationGuides.js";
 import { buildJourney, refreshedTripData, updateReport } from "./journeyModel.js";
 import JourneyPlayer from "./JourneyPlayer.jsx";
-import TravelerPicker from "./TravelerPicker.jsx";
 import "./journey.css";
 
 // A transfer elevator can be filed under a different line. Refresh all lines
@@ -44,23 +43,6 @@ function useJourneyReports(trip,open) {
   return {reports,busy,refresh:()=>setRequest(n=>n+1)};
 }
 
-function Endpoint({section,choose}) {
-  const {t,language}=useLanguage();
-  const {kind,exit,options}=section;
-  const label=t(kind==="departure" ? "journey.entrance" : "journey.exit");
-  return <label className="journey-endpoint">
-    <span>{label}</span>
-    {options?.length ? <select value={exit || ""} aria-label={label+" · "+stationLabel(section.station,language,t)}
-      onChange={event=>choose(kind,event.target.value)}>
-      {!exit && <option value="" disabled>{t("journey.notMapped")}</option>}
-      {options.map(o=><option key={o.exit} value={o.exit} disabled={o.blocked}>
-        {o.exit==="street" ? t("arrival.street") : t("guide.exit",o)}
-        {o.blocked && " · "+t("elevator.outage")}
-      </option>)}
-    </select> : <strong>{t("journey.notMapped")}</strong>}
-  </label>;
-}
-
 export default function JourneyGuide({trip,online,onReports,busy:changingRoute}) {
   const {t,language}=useLanguage();
   const [open,setOpen]=useState(false);
@@ -75,7 +57,8 @@ export default function JourneyGuide({trip,online,onReports,busy:changingRoute})
   const start=sections[0],end=sections.at(-1);
   const warnings=sections.filter(s=>s.issue || s.streetNotice);
   const choose=(kind,exit)=>setSelection(prev=>({...prev,[kind]:exit}));
-  function launch() {
+  function launch(event) {
+    launcher.current=event.currentTarget;
     // Warm both renderers while online so entering a tunnel mid-trip
     // doesn't leave the next section waiting for its first download.
     import("./journeyTrainScene.js").catch(()=>{});
@@ -87,25 +70,20 @@ export default function JourneyGuide({trip,online,onReports,busy:changingRoute})
   }
   function close() {
     setOpen(false);
-    launcher.current.focus({preventScroll:true});
+    launcher.current?.focus({preventScroll:true});
   }
   return <>
     <div className="journey-launch">
-      <div className="journey-endpoints">
-        <Endpoint section={start} choose={choose}/>
-        <svg viewBox="0 0 28 18" width="28" height="18" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
-          <path d="M1 9h25m-7-7 7 7-7 7"/>
-        </svg>
-        <Endpoint section={end} choose={choose}/>
-        <TravelerPicker/>
-      </div>
-      <button type="button" className="journey-open" aria-haspopup="dialog" ref={launcher} onClick={launch} disabled={changingRoute}
+      <div className="journey-choices">
+      <button type="button" className="journey-open" aria-haspopup="dialog" onClick={launch} disabled={changingRoute}
         aria-describedby={warnings.length ? warningId : undefined}>
         <svg viewBox="0 0 24 24" width="21" height="21" aria-hidden="true" fill="currentColor">
           <path d="M6 3.8Q6 2.5 7.5 3.3l13 7.7q1.4 1 0 2l-13 7.7Q6 21.5 6 20.2Z"/>
         </svg>
         {t("journey.open")}
       </button>
+      </div>
+      <small className="journey-example-note">{t("journey.examplePath")}</small>
       {warnings.length>0 && <ul className="journey-warnings" id={warningId}>
         {warnings.map((s,i)=>{
           const station=stationLabel(s.station,language,t);

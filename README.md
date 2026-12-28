@@ -43,7 +43,7 @@ For the current beta routing rules, official source inventory, reported station 
 
 ### Route and elevator guidance
 
-**Station to station** starts with the quickest matching subway itinerary. Use the route selector to compare alternatives, including direct trains. The incoming stop and the next stop determine which platform sign to show. The same rule applies in **Route search**. Each step separates platform, concourse, transfer corridor and street elevators.
+**Station routes** starts with the quickest matching subway itinerary. Use the route selector to compare alternatives, including direct trains. The incoming stop and the next stop determine which platform sign to show. The same rule applies in **Route search**. Each step separates platform, concourse, transfer corridor and street elevators.
 
 - For 혜화 → 성수, check the Line 4 arrival at 동대문역사문화공원 and the Line 2 arrival at 성수. The illustrated ride and the arrival card should agree on 4-4 at 성수 when the current records support it.
 - For 성신여대입구 → 여의도, the Line 5 concourse lift between Exits 6 and 7 serves B1–B4. The separate platform lift serves B1–B5. At 여의도, both directions list 6-4. The incoming stop determines which side to display.
@@ -57,13 +57,13 @@ The app handles gaps in Seoul Metro’s data separately from unrecognized search
 
 ### Preview the whole journey
 
-Search in **Station to station**, choose your entrance and exit, then select **Preview journey in 3D**. Try **Ttukseom → Seongsu** and choose Exit 4 to see the 3F platform, the 2F fare gates and the street elevator. A transfer or landing that the station maps cannot establish pauses the preview. Open the linked station diagrams and check with station staff before proceeding.
+Search in **Station routes**, then select **Preview journey in 3D**. The result also lists reported street-level elevator exits at both stations. The preview uses one mapped entrance and exit as an example; a transfer or landing that the station maps cannot establish pauses the preview. Open the linked station diagrams and check with station staff before proceeding.
 
 Select the traveler portrait to switch between a person pushing a stroller, a wheelchair user, a traveler with a suitcase and a person walking. Stroller is the default. The choice stays on this device and changes only the figure. The selected route, elevator requirements and service warnings stay the same.
 
 ### Interactive station maps
 
-Open **Station to station** and choose **Show station guide**, or search in **Station elevators**. **Explore in 3D** opens the station model where available. Tap a line, exit or purple nursing-room pin, or choose the waypoint from the list. The list includes markers hidden when labels would overlap. Use the floor selector to see one level at a time. Drag to rotate, pinch to zoom, or use the arrow and +/− keys with the canvas focused.
+Open **Station routes** and choose **Show station guide**, or search in **Station elevators**. **Explore in 3D** opens the station model where available. Tap a line, exit or purple nursing-room pin, or choose the waypoint from the list. The list includes markers hidden when labels would overlap. Use the floor selector to see one level at a time. Drag to rotate, pinch to zoom, or use the arrow and +/− keys with the canvas focused.
 
 The 25 station models cover 37 line platforms and 206 numbered destinations. Tap a number on the map or swipe the **Exits** row to find it. Green numbers with arrows indicate a listed elevator. Select a number to see its landing, then use **Show the whole station** to return. The picker also lists shared lifts between exits.
 

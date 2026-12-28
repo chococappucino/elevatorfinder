@@ -58,7 +58,7 @@ describe("rider-facing instructions", () => {
     const ride = container.querySelector(".trip-guide-list > li:nth-child(2)");
     const arrival = container.querySelector(".trip-guide-list > li:last-child");
     expect(departure.querySelector(".trip-boarding-position")).toBeNull();
-    expect(ride.querySelector(".trip-boarding-position")).toHaveTextContent("내릴 역 고려대역 · 엘리베이터 위치3-2");
+    expect(ride.querySelector(".trip-boarding-position")).toHaveTextContent("내릴 역 엘리베이터3-2");
     expect(arrival.querySelector(".trip-platform")).toBeNull();
     expect(arrival).toHaveTextContent("이 역은 지상 엘리베이터까지 이어지는 3D 안내도가 아직 없어요");
     expect(arrival.querySelector(".street-details")).toHaveAttribute("open");
@@ -66,7 +66,7 @@ describe("rider-facing instructions", () => {
     expect(container).not.toHaveTextContent("4-4");
   });
 
-  it("opens the arrival station's 3D exit layout without repeating its train-door instruction", () => {
+  it("shows the whole route immediately after search and retains the arrival 3D exit layout", async () => {
     const trip = {
       from: "혜화", to: "성수", transferData: {},
       route: { legs: [leg("4호선", "혜화", "동대문", ddp), leg("2호선", ddp, "신당", "뚝섬", "성수")] },
@@ -84,7 +84,8 @@ describe("rider-facing instructions", () => {
     expect(departure.querySelector(".trip-boarding-position")).toBeNull();
     expect(departure.querySelector(".trip-platform")).toBeNull();
     const firstRide = container.querySelector(".trip-guide-list > li:nth-child(2)");
-    expect(firstRide.querySelector(".trip-boarding-position")).toHaveTextContent("Dongdaemun History & Culture Park Station");
+    expect(firstRide.querySelector(".trip-boarding-position")).toHaveTextContent("Elevator where you get off");
+    expect(firstRide.querySelector(".trip-boarding-position")).not.toHaveTextContent("Dongdaemun History & Culture Park Station");
     expect(firstRide.querySelector(".trip-boarding-position")).toHaveTextContent("6-1");
     const transfer = container.querySelector(".trip-guide-list > li:nth-child(3)");
     expect(transfer.querySelectorAll(".trip-platform")).toHaveLength(1);
@@ -92,16 +93,26 @@ describe("rider-facing instructions", () => {
     expect(transfer.querySelector(".trip-boarding-position")).toBeNull();
     expect(transfer).not.toHaveTextContent("3-2");
     const secondRide = container.querySelector(".trip-guide-list > li:nth-child(4)");
-    expect(secondRide.querySelector(".trip-boarding-position")).toHaveTextContent("Seongsu Station");
+    expect(secondRide.querySelector(".trip-boarding-position")).toHaveTextContent("Elevator where you get off");
+    expect(secondRide.querySelector(".trip-boarding-position")).not.toHaveTextContent("Seongsu Station");
     expect(secondRide.querySelector(".trip-boarding-position")).toHaveTextContent("4-4");
     expect(secondRide.querySelector(".trip-boarding-position")).not.toHaveTextContent("7-1");
     expect(arrival.querySelector(".trip-platform")).toBeNull();
+    expect(screen.queryByRole("combobox", { name: /Entrance|Exit/ })).not.toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Preview journey in 3D" })).toBeVisible();
+    expect(screen.queryByRole("button", { name: "View route steps" })).not.toBeInTheDocument();
+    expect(screen.getByRole("list", { name: "Route steps" })).toBeVisible();
+    expect(departure).toBeVisible();
+    expect(firstRide).toBeVisible();
+    expect(arrival).toBeVisible();
     const model = within(arrival).getByRole("button", { name: /Arrival platform → street elevator/ });
     expect(model).toBeVisible();
     expect(model).toHaveTextContent("View the 3D station layout");
     expect(arrival.querySelector(".lift-picker")).toBeNull();
     expect(arrival.querySelector(".lift-meta")).toBeNull();
-    expect(container.querySelector(".trip-summary")).toHaveTextContent("1 subway transfer · No street elevator information for Seongsu Station.");
+    const summary = container.querySelector(".trip-summary");
+    expect(summary).toHaveTextContent("1 subway transfer");
+    expect(summary).toHaveTextContent("No street elevator information for Seongsu Station.");
     expect(screen.getByText("1 street-level elevator")).toBeVisible();
   });
 

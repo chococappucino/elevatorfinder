@@ -32,6 +32,7 @@ import { stationTripOptions, groundElevators, hyehwaApproach, resolveStationQuer
 import { boardingPosition } from "./boardingPosition.js";
 import FacilityRow from "./FacilityRow.jsx";
 import SuggestionInput from "./SuggestionInput.jsx";
+import { tripEvidence } from "./tripEvidence.js";
 
 const INITIAL_FROM = { name: "혜화", englishName: "Hyehwa" };
 const INITIAL_TO = { name: "성수", englishName: "Seongsu" };
@@ -208,6 +209,33 @@ function GroundLocations({ station, result }) {
   );
 }
 
+function TripEvidence({ evidence }) {
+  const { t } = useLanguage();
+  const dialog = useRef(null);
+  return <>
+    <button type="button" className="trip-evidence-open" aria-haspopup="dialog"
+      onClick={() => dialog.current?.showModal()}>{t("stationTrip.evidenceOpen")}</button>
+    <dialog ref={dialog} className="trip-evidence-dialog" aria-labelledby="trip-evidence-title">
+    <div className="trip-evidence" >
+    <button type="button" className="trip-evidence-close" aria-label={t("guide.close")}
+      onClick={() => dialog.current?.close()}>×</button>
+    <h3 id="trip-evidence-title">{t("stationTrip.evidenceTitle")}</h3>
+    <p>{t("stationTrip.evidenceIntro")}</p>
+    <ul>
+      {["entrance", "position", "transfer", "exit"].map((part) => {
+        const status = evidence[part];
+        return <li key={part}>
+          <span>{t(`stationTrip.evidence.${part}`)}</span>
+          <strong className={`trip-evidence-${status}`}>{t(`stationTrip.evidenceStatus.${status}`)}</strong>
+        </li>;
+      })}
+    </ul>
+    <small>{t("stationTrip.evidenceNote")}</small>
+    </div>
+    </dialog>
+  </>;
+}
+
 function TripStops({stops,line}) {
   const {t,language}=useLanguage();
   const [selected,setSelected]=useState(null);
@@ -242,12 +270,11 @@ function StreetDetails({ station, result, initiallyOpen = false }) {
 }
 
 function ArrivalElevatorBeforeBoarding({ leg, elevatorData }) {
-  const { language, t } = useLanguage();
+  const { t } = useLanguage();
   const position = boardingPosition(leg, elevatorData, { requireSnapshotAgreement: true });
-  const station = stationLabel(position.station, language, t);
   return (
     <div className="trip-boarding-position">
-      <strong>{t("stationTrip.boardingPosition", { station })}</strong>
+      <strong>{t("stationTrip.boardingPosition")}</strong>
       {position.status === "candidate" ? (
         <p>{t("stationTrip.boardingCandidate", { door: position.doors[0] })}</p>
       ) : position.status === "multiple" ? (
@@ -356,7 +383,6 @@ export function TripGuide({ trip, onRoute, busy, online = true }) {
   const toHeading = endpointHeading(to, language, t);
   const previousStation = rail.at(-1).stops?.at(-2) || rail.at(-1).start?.name;
   const arrivalBriefing = hyehwaApproach(rail.at(-1));
-  const hasArrival3D = Boolean(mappedArrivalExitPlan(toName, lastLine));
   const departure = elevatorData[stopKey(fromName, firstLine)];
   const arrival = elevatorData[stopKey(toName, lastLine)];
   // The whole-station request may return entrances on a different
@@ -368,6 +394,7 @@ export function TripGuide({ trip, onRoute, busy, online = true }) {
     .filter(([, result]) => !groundElevators(result).length);
   const coverage = missing.length === 2 ? t("stationTrip.noStreet")
     : missing.length ? t("stationTrip.oneStreet", { station: missing[0][0] }) : t("stationTrip.allStreet");
+  const evidence = tripEvidence(route, elevatorData, startStreet, endStreet);
 
   return (
     <section className="station-trip-results" aria-live="polite">
@@ -376,7 +403,6 @@ export function TripGuide({ trip, onRoute, busy, online = true }) {
           <span className="section-kicker">{t("stationTrip.guide")}</span>
           <h2>{fromHeading} → {toHeading}</h2>
         </div>
-        <span>{t("route.estimate", { minutes: minutes(route.totalTime) })}</span>
       </div>
       {trip.options?.length > 1 && (
         <label className="trip-options">
@@ -393,19 +419,24 @@ export function TripGuide({ trip, onRoute, busy, online = true }) {
           </select>
         </label>
       )}
-      <p className="trip-summary">{t("stationTrip.summary", { transfers: transfers.length }, transfers.length)}{online && " · " + coverage}</p>
+      <div className="trip-summary" aria-label={t("stationTrip.guide")}>
+        <span>{t("route.estimate", { minutes: minutes(route.totalTime) })}</span>
+        <span>{t("stationTrip.summary", { transfers: transfers.length }, transfers.length)}</span>
+        {online && <span>{coverage}</span>}
+      </div>
       {busy && <p role="status">{t("stationTrip.searching")}</p>}
       <Suspense fallback={<p role="status">{t("guide.loading")}</p>}>
         <JourneyGuide trip={trip} online={online} busy={busy} onReports={setReports} />
       </Suspense>
       {online && <>
-      <ol className="trip-guide-list">
+      <h3 className="trip-steps-heading">{t("stationTrip.stepsTitle")}</h3>
+      <ol className="trip-guide-list" aria-label={t("stationTrip.stepsTitle")}>
         <li className="trip-step">
           <span className="trip-step-type">{t("stationTrip.start")}</span>
           <h3>{t("stationTrip.startAt", { station: fromHeading })}</h3>
           <SignCue label={t("stationTrip.signTrain", { line: lineLabel(firstLine, language) })}
             detail={firstDirection ? t("stationTrip.signDirection", { station: stationLabel(firstDirection, language, t) }) : undefined} />
-          {departure?.facilities?.length > 0 && <StreetDetails station={from} result={startStreet} />}
+          <StreetDetails station={from} result={startStreet} initiallyOpen />
         </li>
         {rail.map((leg, i) => {
           const stops = leg.stops || [];
@@ -457,10 +488,8 @@ export function TripGuide({ trip, onRoute, busy, online = true }) {
             approach={arrivalBriefing} facilities={arrival?.facilities} />}
           <StationDirectory name={toName} line={lastLine} previousStation={previousStation}
             paths={arrival?.paths} facilities={endFacilities} showGuide={false} />
-          {arrival?.facilities?.length > 0 && <>
-            <SignCue label={t("stationTrip.signExit")} />
-            <StreetDetails station={to} result={endStreet} initiallyOpen={!hasArrival3D} />
-          </>}
+          <SignCue label={t("stationTrip.signExit")} />
+          <StreetDetails station={to} result={endStreet} initiallyOpen />
           <StationMap station={to} line={lastLine} />
         </li>
       </ol>
@@ -469,8 +498,8 @@ export function TripGuide({ trip, onRoute, busy, online = true }) {
           {t("stationTrip.mapCredit")}
         </a>
       </p>
-      <p className="trip-safety">{t("stationTrip.safety")}</p>
       </>}
+      <TripEvidence evidence={evidence} />
     </section>
   );
 }
@@ -661,11 +690,13 @@ export default function StationTrip({ online }) {
   return (
     <section className="station-trip" aria-label={t("stationTrip.tab")}>
       <form className="station-trip-form" onSubmit={search}>
-        <h1>{t("stationTrip.tab")}</h1>
-        <p>{t("stationTrip.intro")}</p>
+        <div className="station-trip-hero">
+          <h1>{t("stationTrip.heading")}</h1>
+          <p>{t("stationTrip.intro")}</p>
+        </div>
         <div className="station-trip-inputs">
-          {fields.map((f) => (
-            <div key={f.id}>
+          {fields.map((f, index) => (
+            <div className={`station-trip-field station-trip-field-${index + 1}`} key={f.id}>
               <label htmlFor={f.id}>{f.label}</label>
               <SuggestionInput
                 id={f.id}
@@ -696,7 +727,6 @@ export default function StationTrip({ online }) {
           onMouseDown={event => event.preventDefault()}>
           {t(busy ? "stationTrip.searching" : "stationTrip.search")}
         </button>
-        <small>{t("stationTrip.example")}</small>
       </form>
       {savedPairs.length > 0 && (
         <section className="trip-saved" aria-label={t("stationTrip.history")}>

@@ -12,7 +12,6 @@ import { LanguageProvider, useLanguage } from "./i18n/LanguageProvider.jsx";
 import { languages, suggestionName } from "./i18n/messages.js";
 import { useOnline, useWideLayout } from "./browserState.js";
 import InstallApp from "./InstallApp.jsx";
-import TravelerPicker from "./TravelerPicker.jsx";
 import SuggestionInput from "./SuggestionInput.jsx";
 import StationSearch from "./StationSearch.jsx";
 import StationTrip from "./StationTrip.jsx";
@@ -42,7 +41,6 @@ function Header() {
       </div>
       <div className="brand-name">{t("app.brand")}<span aria-hidden="true">.</span></div>
       <div className="header-tools">
-        <TravelerPicker compact/>
         <InstallApp />
         <select className="language-select" aria-label={t("app.language")} value={language} onChange={(event) => setLanguage(event.target.value)}>
           {Object.entries(languages).map(([code, { label }]) => <option key={code} value={code} lang={code}>{label}</option>)}
@@ -402,8 +400,12 @@ function App() {
       <div role="status" className={online ? "visually-hidden" : "offline-notice"}>{!online && t(pagesPreview ? "app.pagesPreview" : "app.offline")}</div>
       <div id="route-search-panel" hidden={searchMode !== "route"}>
         <div className="search-workspace">
-          <form className="search-card" onSubmit={search}>
-            <h1>{t("route.searchMode")}</h1>
+          <form className="search-card finder-form" onSubmit={search}>
+            <div className="finder-heading">
+              <h1>{t("route.searchMode")}</h1>
+              <p>{t("route.addressHelp")}</p>
+            </div>
+            <div className="finder-body">
             <div className="input-stack">
               <div className="place-field">
                 <label htmlFor="route-origin">{t("route.origin")}</label>
@@ -438,7 +440,7 @@ function App() {
                 {t(busy ? "route.searching" : "route.search")} {!busy && <span aria-hidden="true">↗</span>}
               </button>
             </div>
-            <p className="input-hint">{t("route.addressHelp")}</p>
+            </div>
           </form>
           <div className="search-tools">
             <section className="favorites-row" aria-label={t("favorites.title")}>

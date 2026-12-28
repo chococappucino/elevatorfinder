@@ -1,4 +1,6 @@
 .room-search { max-width: 48rem; margin-inline: auto; }
+.room-search-form { margin-bottom:.7rem; }
+.room-search .room-filters { padding:.8rem 1.1rem 1.15rem; }
 .room-filters {
   display: grid; grid-template-columns: minmax(0,1fr) auto auto; align-items: end; gap: .65rem;
 }
@@ -10,8 +12,11 @@
 .room-count, .room-list li { display: flex; gap: .65rem; justify-content: space-between; align-items: center; }
 .room-count { margin-top: .75rem; min-height: 44px; color: var(--muted); font-size: .9rem; }
 .room-count button { color: var(--accent); border: 0; background: none; padding: 0; font-weight: 600; }
-.room-list { padding: 0; margin: 0; list-style: none; }
-.room-list li { padding: 1.1rem 0; flex-wrap: wrap; border-block-start: 1px solid var(--line); }
+.room-list { display:grid; gap:.55rem; padding:0; margin:0; list-style:none; }
+.room-list li {
+  padding:1rem; flex-wrap:wrap; border:1px solid var(--line);
+  border-radius:.85rem; background:var(--surface); box-shadow:0 .25rem .8rem #1846340c;
+}
 .room-list h2 { display: flex; gap: .6rem; font-size: 1.05rem; line-height: 1.35; align-items: baseline; margin: 0 0 .45rem; }
 .room-list h2 span { flex: none; font-size: .87rem; color: var(--accent); }
 .room-location { display: grid; gap: .3rem; font-size: .96rem; line-height: 1.4; }

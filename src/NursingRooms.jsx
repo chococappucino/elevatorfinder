@@ -44,8 +44,12 @@ export default function NursingRooms() {
     setQuery(""); setLine(""); setGate(""); setLimit(8);
   }
   return <section className="room-search" aria-label={t("rooms.title")}>
-    <h1>{t("rooms.title")}</h1>
-    <div role="search" className="room-filters">
+    <div className="room-search-form finder-form">
+      <div className="finder-heading">
+        <h1>{t("rooms.title")}</h1>
+        <p>{t("rooms.intro")}</p>
+      </div>
+      <div role="search" className="room-filters finder-body">
       <label>{t("station.nameLabel")}
         <input type="search" value={query} placeholder={t("rooms.example")} onChange={change(setQuery)} />
       </label>
@@ -58,6 +62,7 @@ export default function NursingRooms() {
         <option value="inside">{t("metro.inside")}</option>
         <option value="outside">{t("metro.outside")}</option>
       </select>
+      </div>
     </div>
     <div className="room-count">
       <span role="status">{t("rooms.count",{count:results.length})}</span>
